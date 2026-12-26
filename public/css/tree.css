@@ -26,7 +26,7 @@
 .tree-tools .btn:not(.main),.tree-zoom .icon-btn{background:var(--blue-deep);border:1px solid var(--line-blue);color:var(--on-blue)}
 .tree-tools .btn:not(.main):hover,.tree-zoom .icon-btn:hover{background:var(--blue-mid)}
 .tree-find-button{margin-left:auto}
-.tree-editing .tree-edit.btn{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:500}
+.tree-editing .tree-tools .tree-edit.btn{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:500}
 .tree-editing .tree-edit .icon{display:none}
 .tree-hint{position:absolute;left:16px;bottom:16px;display:flex;align-items:center;min-height:44px;max-width:calc(100% - 92px);padding:4px 12px;border-radius:6px;background:var(--blue-deep);font-size:16px;line-height:1.2;pointer-events:none}
 .tree-zoom{position:absolute;right:16px;bottom:16px;display:grid;gap:8px}

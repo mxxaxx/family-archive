@@ -370,6 +370,8 @@ FA.render = () => {
   for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === FA.lang);
   const m = document.getElementById('menu-button'); m.setAttribute('aria-label', FA.t('menu')); if (!m.firstChild) m.append(FA.icon('menu')); m.hidden = !menu().length;
   for (const k in show) { const root = document.getElementById('view-' + k); root.hidden = !show[k]; if (show[k]) k === 'page' ? pages[FA.route.page]?.(root, FA.route.arg) : views[k]?.(root); }
+  /* No open family (signed out, removed, or not chosen yet): nothing of the last one stays behind in the hidden views. */
+  if (!FA.family) for (const k of ['tree', 'person', 'media']) { const root = document.getElementById('view-' + k); if (root.firstChild) k === 'tree' ? views.tree(root) : root.replaceChildren(); }
   FA.viewerChanged?.(); refocus(old, home, label);
 };
 addEventListener('hashchange', applyRoute); wide.addEventListener('change', () => FA.render());

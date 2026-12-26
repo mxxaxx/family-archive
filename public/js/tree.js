@@ -307,7 +307,7 @@ function markCards() { for (const c of ui.world.querySelectorAll('.tree-card')) 
 
 FA.view('tree', root => {
   if (!ui) build(root);
-  const s = FA.state, empty = !Object.keys(s.people).length; can = FA.canEdit(); if (empty || !can) editing = false;
+  const s = FA.state, empty = !Object.keys(s.people).length, can = FA.canEdit(); if (empty || !can) editing = false;
   root.classList.toggle('tree-editing', editing); ui.canvas.setAttribute('aria-label', t('tree.canvas'));
   for (const e of [ui.canvas, ui.tools, ui.zooms]) e.hidden = empty;
   ui.edit.lastChild.textContent = t(editing ? 'tree.done' : 'tree.edit'); ui.add.lastChild.textContent = t('tree.add'); ui.find.lastChild.textContent = t('tree.find');
@@ -332,6 +332,7 @@ FA.view('tree', root => {
         if (refit) requestAnimationFrame(() => { if (plan && measure()) fit(true); });
         else if (fresh.length) requestAnimationFrame(() => { if (plan && measure()) reveal(fresh.at(-1)); }); } } }
   markCards();
+  if (!started) requestAnimationFrame(resized); /* if the canvas was hidden and shown within one frame, the observer stays silent */
   if (wanted) requestAnimationFrame(goWanted); else if (selected && selected !== was) requestAnimationFrame(() => { if (started && plan && selected && measure()) showSelected(); });
 });
 
