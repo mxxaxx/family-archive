@@ -180,9 +180,14 @@ function validate(s) {
   const refs = (a, map) => Array.isArray(a) ? [...new Set(a)].filter(x => typeof x === 'string' && Object.hasOwn(map, x)) : [];
   const out = {version: 1, name: text(s.name), people: {}, families: {}, items: {}}, newId = {};
   rows(s.items).forEach((i, n) => { newId[i.id] = FA.id('i') + n.toString(36); });
+  /* Education and career. Damaged entries are left out, missing or repeated ids replaced. */
+  const entries = p => { const used = new Set(), out = {};
+    for (const k of FA.LISTS) out[k] = (Array.isArray(p[k]) ? p[k] : []).filter(plain).map(e => ({id: e.id, what: text(e.what), where: text(e.where), from: text(e.from), to: text(e.to), notes: text(e.notes, FA.ENTRY_NOTES)}))
+      .filter(e => FA.tx(e.what) || FA.tx(e.where)).slice(0, FA.ENTRIES).map(e => { if (typeof e.id !== 'string' || !/^[\w-]{1,64}$/.test(e.id) || e.id.endsWith('-thumb') || e.id in {} || e.id === 'prototype' || used.has(e.id)) e.id = FA.id('e') + used.size.toString(36); used.add(e.id); return e; });
+    return out; };
   for (const p of rows(s.people)) { const q = out.people[p.id] = {id: p.id};
     for (const k of ['first', 'last', 'birthName', 'born', 'died', 'birthplace', 'bio']) q[k] = text(p[k], k === 'bio' ? FA.LONG : FA.SHORT);
-    q.portrait = typeof p.portrait === 'string' && Object.hasOwn(newId, p.portrait) ? newId[p.portrait] : null; }
+    Object.assign(q, entries(p)); q.portrait = typeof p.portrait === 'string' && Object.hasOwn(newId, p.portrait) ? newId[p.portrait] : null; }
   for (const i of rows(s.items)) {
     if (!['photo', 'video', 'document'].includes(i.kind)) throw err('damaged');
     const str = k => typeof i[k] === 'string' ? i[k].slice(0, FA.SHORT) : '';

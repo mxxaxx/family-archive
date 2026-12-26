@@ -10,10 +10,11 @@ const COMMON = new Set(`1234567890 0123456789 0987654321 12345678910 123456789a 
   letmein123 letmein1234 welcome123 welcome1234 willkommen willkommen1 willkommen123 administrator admin12345 changeme123 familienarchiv familyarchive
   family-archive familie123 familie1234 hallo12345 geheim1234 ichliebedich schalke04 sonnenschein`.split(/\s+/));
 
-/* Passwords. scrypt needs 128 MB per run at full cost, hence at most four at a time. */
+/* Passwords. scrypt needs 128 MB per run at full cost, hence at most two at a time. That also leaves threads for reading and writing files (Node has four). */
 let running = 0; const waiting = [];
 async function stretch(password, salt, N, r, p, length = 32) {
-  if (running >= 4) await new Promise(go => waiting.push(go)); else running++;
+  if (running >= 2 && waiting.length >= 100) throw new HttpError(429, 'slow_down', {}, {'Retry-After': 30});
+  if (running >= 2) await new Promise(go => waiting.push(go)); else running++;
   try { return await derive(password.normalize('NFKC'), salt, length, {N, r, p, maxmem: 256 * N * r}); }
   finally { const next = waiting.shift(); if (next) next(); else running--; }
 }
@@ -76,7 +77,7 @@ export function auth({config, db, limit, mail, families}) {
   /* The signed-in person proves again who they are; afterwards their session and role are read afresh. */
   async function confirm(ctx, password) {
     secret(password);
-    limit.take('password', ctx.user.id);
+    limit.take('hash', ctx.ip); limit.take('password', ctx.user.id);
     const {pass} = db.get('SELECT pass FROM users WHERE id = ?', ctx.user.id);
     if (!await verifyPassword(password, pass)) throw new HttpError(403, 'wrong_password');
     limit.forgive('password', ctx.user.id);
@@ -108,7 +109,7 @@ export function auth({config, db, limit, mail, families}) {
     }},
     'POST /api/login': {open: true, async run(ctx) {
       const email = cleanEmail(ctx.body.email), password = secret(ctx.body.password), both = ctx.ip + ' ' + email;
-      limit.take('login', ctx.ip); limit.take('loginEmail', both);
+      limit.take('hash', ctx.ip); limit.take('login', ctx.ip); limit.take('loginEmail', both);
       const find = () => db.get('SELECT * FROM users WHERE email = ?', email), user = find();
       const right = await verifyPassword(password, user?.pass ?? nobody);
       /* The password may have been changed while we were checking the old one */
@@ -136,6 +137,7 @@ export function auth({config, db, limit, mail, families}) {
         db.run('UPDATE users SET pass = ? WHERE id = ?', pass, ctx.user.id);
         db.run('DELETE FROM resets WHERE user = ?', ctx.user.id);
         endOthers(ctx);
+        signIn(ctx, ctx.user.id); /* a new cookie, in case someone has a copy of the old one */
       });
       return {};
     }},
@@ -155,11 +157,11 @@ export function auth({config, db, limit, mail, families}) {
       const email = cleanEmail(ctx.body.email);
       limit.take('forgot', ctx.ip);
       const user = db.get('SELECT id, name FROM users WHERE email = ?', email);
-      /* Neither the answer nor its timing tells whether the account exists */
-      if (user) try {
+      /* Neither the answer nor its timing tells whether the account exists: the link is made after the answer has left */
+      if (user) ctx.res.once('close', () => { try {
         limit.take('forgotEmail', email);
         mail.send({to: {name: user.name, address: email}, ...resetMail(ctx.body.lang, user.name, `${config.publicUrl}/#reset-${newReset(db, user.id, config.resetTtl)}`)});
-      } catch (e) { if (!(e instanceof HttpError)) throw e; }
+      } catch (e) { if (!(e instanceof HttpError)) console.error('Reset link failed:', e.code || e.name); } });
       return {};
     }},
     'POST /api/reset': {open: true, async run(ctx) {

@@ -42,7 +42,8 @@ export function clientAddress(req, trustProxy) {
   let ip = req.socket.remoteAddress || '';
   const list = (req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
   if (trustProxy && list.length) ip = list[Math.max(0, list.length - trustProxy)];
-  ip = ip.replace(/^::ffff:(?=\d+\.)/i, '');
+  /* Some proxies add the port, which would give every connection its own limits */
+  ip = ip.replace(/^\[(.*)\](:\d+)?$/, '$1').replace(/^::ffff:(?=\d+\.)/i, '').replace(/^([\d.]+):\d+$/, '$1');
   /* One IPv6 customer usually has a whole /64 */
   if (!ip.includes(':')) return ip;
   const [head, tail] = ip.split('::'), a = head.split(':'), b = tail ? tail.split(':') : [];

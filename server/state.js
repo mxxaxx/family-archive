@@ -1,7 +1,7 @@
 import {invalid, isObject} from './http.js';
 
 export const KINDS = ['people', 'families', 'items'];
-const LONG = 50_000, SHORT = 500;
+const LONG = 50_000, SHORT = 500, NOTES = 5000, ENTRIES = 50;
 
 /* "-thumb" is reserved: the preview of item x is stored as x-thumb */
 export const validId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id) && !id.endsWith('-thumb') && !['__proto__', 'constructor', 'prototype'].includes(id);
@@ -11,15 +11,21 @@ const text = max => v => string(max)(v) || (isObject(v) && Object.entries(v).eve
 const ids = max => v => Array.isArray(v) && v.length <= max && v.every(validId) && new Set(v).size === v.length;
 const short = [text(SHORT), () => ''];
 
-/* field: [check, default]. A missing field gets its default; without one it is left out, or refused if required. */
+/* Education and career: a list of small records, whose ids only have to be unique within the person. */
+const entryShape = {what: SHORT, where: SHORT, from: SHORT, to: SHORT, notes: NOTES};
+const entry = e => isObject(e) && validId(e.id) && Object.keys(e).every(k => k === 'id' || (Object.hasOwn(entryShape, k) && text(entryShape[k])(e[k])));
+const entries = [v => Array.isArray(v) && v.length <= ENTRIES && v.every(entry), () => [],
+  v => v.map(e => ({id: e.id, ...Object.fromEntries(Object.keys(entryShape).map(k => [k, e[k] ?? '']))}))];
+
+/* field: [check, default, fill]. fill completes a value that was accepted. A missing field gets its default; without one it is left out, or refused if required. */
 const required = Symbol();
 const shapes = {
-  people: {first: short, last: short, birthName: short, born: short, died: short, birthplace: short, bio: [text(LONG), () => ''],
+  people: {first: short, last: short, birthName: short, born: short, died: short, birthplace: short, bio: [text(LONG), () => ''], education: entries, career: entries,
     portrait: [v => v === null || validId(v), () => null]},
   families: {partners: [ids(2), () => []], children: [ids(Infinity), () => []]},
   items: {kind: [v => ['photo', 'video', 'document'].includes(v), required], title: short, date: short, notes: [text(LONG), () => ''], people: [ids(Infinity), () => []],
     name: [string(SHORT), () => ''], type: [string(SHORT), () => ''], size: [v => Number.isSafeInteger(v) && v >= 0, () => 0],
-    added: [v => string(40)(v) && !Number.isNaN(Date.parse(v)), () => new Date().toISOString()], thumb: [v => typeof v === 'boolean', () => false],
+    added: [v => string(40)(v) && /^\d{4}-\d\d-\d\d(T[\d:.]+(Z|[+-]\d\d:\d\d)?)?$/.test(v) && !Number.isNaN(Date.parse(v)), () => new Date().toISOString()], thumb: [v => typeof v === 'boolean', () => false],
     ratio: [v => Number.isFinite(v) && v > 0, null]},
 };
 
@@ -30,11 +36,12 @@ function cleanRecord(kind, id, record) {
   if (record.id !== id) throw invalid(at + '.id');
   for (const key of Object.keys(record)) if (key !== 'id' && !Object.hasOwn(shape, key)) throw invalid(at);
   const out = {id};
-  for (const [key, [check, fallback]] of Object.entries(shape)) {
-    if (Object.hasOwn(record, key)) { if (!check(record[key])) throw invalid(`${at}.${key}`); out[key] = record[key]; }
+  for (const [key, [check, fallback, fill]] of Object.entries(shape)) {
+    if (Object.hasOwn(record, key)) { if (!check(record[key])) throw invalid(`${at}.${key}`); out[key] = fill ? fill(record[key]) : record[key]; }
     else if (fallback === required) throw invalid(`${at}.${key}`);
     else if (fallback) out[key] = fallback();
   }
+  if (kind === 'people' && new Set([...out.education, ...out.career].map(e => e.id)).size < out.education.length + out.career.length) throw invalid(at + '.career');
   return out;
 }
 

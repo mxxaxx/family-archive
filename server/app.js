@@ -26,7 +26,7 @@ export function createApp(options = {}) {
 
   function sameOrigin({headers}) {
     const {origin, host = '', 'sec-fetch-site': site} = headers;
-    if (site && site !== 'same-origin') return false;
+    if (!host || (site && site !== 'same-origin')) return false;
     if (origin === undefined) return site === 'same-origin';
     return config.publicUrl ? origin === config.publicUrl : URL.parse(origin)?.host === host.toLowerCase();
   }
@@ -63,12 +63,12 @@ export function createApp(options = {}) {
     if (!known) console.error(`${req.method} failed:`, e?.stack ?? e);
     if (res.headersSent) return res.destroy();
     send(res, known ? e.status : 500, {error: known ? e.code : 'server', ...known && e.extra}, known ? e.headers : {});
-    /* The rest of the body is read and thrown away, or the browser would report a broken connection instead of the answer. Not forever, though. */
-    if (!req.complete) { const timer = setTimeout(() => req.destroy(), 10 * MIN).unref(); req.once('close', () => clearTimeout(timer)); }
   }
 
   /* No limit on the whole request, since uploads may take hours; slow headers and silent connections are cut. */
   const server = http.createServer({requestTimeout: 0, headersTimeout: 30_000, keepAliveTimeout: 65_000}, async (req, res) => {
+    /* After an early answer the rest of the body is read and thrown away, or the browser would report a broken connection instead of the answer. Not forever, though. */
+    res.once('finish', () => { if (!req.complete) { const timer = setTimeout(() => req.destroy(), config.drain).unref(); req.once('close', () => clearTimeout(timer)); } });
     try {
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Referrer-Policy', 'no-referrer');

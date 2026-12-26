@@ -115,6 +115,19 @@ test('changes: revisions, conflicts, all or nothing', async t => {
   assert.equal((await creator.ok('PATCH', f, {name: 'Vogel'})).family.name, 'Vogel'); assert.equal((await viewer.ok('GET', f + '/state')).state.name, 'Vogel');
 });
 
+test('education and career', async t => {
+  const {app, household} = await start(t), {id, editor, viewer} = await household(), f = `/families/${id}`;
+  const entry = more => ({id: 'e1', what: '', where: '', from: '', to: '', notes: '', ...more});
+  const education = [entry({what: {en: 'Carpenter', de: 'Tischlerin'}, from: 'ca. 1965', notes: 'x'.repeat(5000)})], career = Array.from({length: 50}, (_, i) => entry({id: 'c' + i, where: 'x'.repeat(500)}));
+  await editor.ok('POST', f + '/changes', {base: 1, put: {people: {a: human('a', {education, career}), b: human('b', {career: [{id: 'e1', what: 'Baker'}]})}}});
+  const {people} = (await viewer.ok('GET', f + '/state')).state;
+  assert.deepEqual([people.a.education, people.a.career, people.b.education, people.b.career], [education, career, [], [entry({what: 'Baker'})]]);
+  /* A record from before there were lists stays readable, and gets them with its next change */
+  const {education: e, career: c, ...old} = human('old'); app.db.run("INSERT INTO records (family, kind, id, json) VALUES (?, 'people', 'old', ?)", id, JSON.stringify(old));
+  assert.deepEqual((await viewer.ok('GET', f + '/state')).state.people.old, old);
+  await editor.ok('POST', f + '/changes', {base: 2, put: {people: {old}}}); assert.deepEqual((await viewer.ok('GET', f + '/state')).state.people.old, human('old'));
+});
+
 test('the state must be valid', async t => {
   const {person} = await start(t), a = await person('Anna'), {family} = await a.ok('POST', '/families', {name: 'Blum'}), url = `/families/${family.id}/changes`;
   const people = Object.fromEntries(['a', 'b', 'c'].map(x => [x, human(x)])), couple = (id, partners, children) => ({[id]: {id, partners, children}});
@@ -126,6 +139,10 @@ test('the state must be valid', async t => {
     'wrong id': {people: {a: human('b')}}, 'bad id': {people: {'a b': human('a b')}}, 'constructor': {people: {constructor: human('constructor')}}, 'thumb id': {items: {'i-thumb': item('i-thumb')}},
     'long name': {people: {a: human('a', {first: 'x'.repeat(501)})}}, 'long bio': {people: {a: human('a', {bio: {en: 'x'.repeat(50_001)}})}}, 'language': {people: {a: human('a', {bio: {fr: 'x'}})}},
     'number': {people: {a: human('a', {born: 1921})}}, 'kind': {items: {i: item('i', {kind: 'exe'})}}, 'size': {items: {i: item('i', {size: -1})}}, 'date': {items: {i: item('i', {added: 'soon'})}}, 'ratio': {items: {i: item('i', {ratio: 0})}},
+    'entries': {people: {a: human('a', {career: {}})}}, 'entry': {people: {a: human('a', {career: ['x']})}}, 'entry without id': {people: {a: human('a', {career: [{what: 'x'}]})}}, 'entry id': {people: {a: human('a', {career: [{id: '__proto__'}]})}},
+    'entry field': {people: {a: human('a', {education: [{id: 'e', html: 'x'}]})}}, 'entry text': {people: {a: human('a', {education: [{id: 'e', what: 1}]})}}, 'entry null': {people: {a: human('a', {education: [{id: 'e', to: null}]})}},
+    'long entry': {people: {a: human('a', {career: [{id: 'e', what: 'x'.repeat(501)}]})}}, 'long entry notes': {people: {a: human('a', {career: [{id: 'e', notes: {de: 'x'.repeat(5001)}}]})}},
+    'many entries': {people: {a: human('a', {career: Array.from({length: 51}, (_, i) => ({id: 'e' + i}))})}}, 'same entry twice': {people: {a: human('a', {education: [{id: 'e'}], career: [{id: 'e'}]})}},
     'unknown kind': {pets: {}}, 'list': {people: []}, 'null': {people: {a: null}},
   };
   for (const [what, put] of Object.entries(bad)) { const r = await a.call('POST', url, {base: 1, put: {...put, people: put.people ?? people}}); assert.deepEqual([r.status, r.error, typeof r.field], [400, 'invalid', 'string'], what); }

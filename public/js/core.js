@@ -49,7 +49,8 @@ FA.strings({
 /* ---------- data ----------
  state = {
    version: 1, name: the family's name (changed only by renaming the family),
-   people:   {id: {id, first, last, birthName, born, died, birthplace, bio, portrait: itemId|null}}
+   people:   {id: {id, first, last, birthName, born, died, birthplace, bio, education: [entry], career: [entry], portrait: itemId|null}}
+             entry: {id, what, where, from, to, notes}, in any order; ids are unique within the person
              text fields are strings or {en,de}; born/died are free text such as "1921", "14.03.1948", "ca. 1890"
    families: {id: {id, partners: [0 to 2 person ids], children: [person ids, in birth order]}}
              a person is a child in at most one family, and a partner in any number of families
@@ -61,7 +62,8 @@ FA.strings({
 const empty = () => ({version: 1, name: '', people: {}, families: {}, items: {}});
 FA.state = empty();
 const copy = o => JSON.parse(JSON.stringify(o)), same = (a, b) => JSON.stringify(a) === JSON.stringify(b), PARTS = ['people', 'families', 'items'];
-FA.LONG = 50000; FA.SHORT = 500; /* longest texts the server accepts */
+FA.LONG = 50000; FA.SHORT = 500; FA.ENTRY_NOTES = 5000; FA.ENTRIES = 50; /* the most that the server accepts */
+FA.LISTS = ['education', 'career'];
 FA.id = prefix => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const list = o => Object.values(o);
 
@@ -113,7 +115,7 @@ const base = fam => '/families/' + fam.id;
 async function pull(fam, always, quiet) {
   const a = await FA.api('GET', `${base(fam)}/state${always ? '' : `?since=${rev}&role=${fam.role}`}`);
   if (FA.family !== fam) throw fail('closed'); if (!a) return false;
-  rev = a.rev; FA.state = {...empty(), ...a.state}; fam.name = FA.tx(a.state.name);
+  rev = a.rev; FA.state = {...empty(), ...a.state}; for (const p of list(FA.state.people)) for (const k of FA.LISTS) p[k] ??= []; /* stored before there were lists */ fam.name = FA.tx(a.state.name);
   const f = FA.me.families.find(f => f.id === fam.id); if (f) Object.assign(f, {name: fam.name, role: a.role});
   if (fam.role && a.role !== fam.role && !quiet) FA.toast(FA.t('role.now.' + a.role)); fam.role = a.role; return true;
 }
@@ -171,13 +173,20 @@ async function send(fam, files, onprogress, signal) {
 }
 
 /* ---------- changes ---------- */
+/* The same as revert, for the entries in one person's education or career */
+function revertEntries(was, then, cur) {
+  const find = (a, e) => a.find(x => x.id === e.id), out = cur.filter(e => find(was, e) || !find(then, e));
+  for (const [i, w] of was.entries()) { const n = find(then, w), at = out.findIndex(e => e.id === w.id);
+    if (!n && at < 0) out.splice(i, 0, w); else if (n && at >= 0) { const e = out[at] = {...out[at]}; for (const k in w) if (!same(w[k], n[k])) e[k] = w[k]; } }
+  return out;
+}
 /* Undo puts back only the records that the undone change touched, so that anything added since stays. */
 function revert(before, after) {
   const now = FA.state;
   for (const k of PARTS) for (const id of new Set([...Object.keys(before[k]), ...Object.keys(after[k])])) {
     const was = before[k][id], then = after[k][id], cur = now[k][id]; if (same(was, then)) continue;
     if (!was) delete now[k][id]; else if (!then) now[k][id] = was;
-    else if (cur) for (const f of new Set([...Object.keys(was), ...Object.keys(then)])) if (!same(was[f], then[f])) cur[f] = Array.isArray(was[f])
+    else if (cur) for (const f of new Set([...Object.keys(was), ...Object.keys(then)])) if (!same(was[f], then[f])) cur[f] = FA.LISTS.includes(f) ? revertEntries(was[f] ?? [], then[f] ?? [], cur[f] ?? []) : Array.isArray(was[f])
       ? [...was[f].filter(x => !then[f].includes(x) || cur[f].includes(x)), ...cur[f].filter(x => !was[f].includes(x) && !then[f].includes(x))] : was[f];
   }
   /* Links that no longer fit what was changed meanwhile: people deleted since, a third partner, a second set of parents. */

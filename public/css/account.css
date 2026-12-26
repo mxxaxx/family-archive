@@ -3,9 +3,8 @@
 .acc-scroll{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;display:flex}
 .acc-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:40px 72px;align-items:center;width:min(1040px,100%);margin:auto;padding:48px 40px}
 /* Quieter plants where text lies on them */
-.acc-page .backdrop-fern{opacity:.3}
-.acc-page .backdrop-alga{opacity:.6}
-.acc-intro h2{font-size:clamp(32px,4vw,46px);outline:0;hyphens:manual}
+.acc-page .backdrop-fern{opacity:.14}
+.acc-intro h2{font-size:clamp(28px,3.2vw,38px);outline:0;hyphens:manual}
 .acc-intro p{text-wrap:pretty;margin-top:16px;max-width:46ch;font-size:19px;color:var(--on-blue)}
 .acc-intro p+p{font-size:17px;color:var(--on-blue-soft)}
 .acc-paper{background:var(--bg);color:var(--ink);border-radius:3px;padding:28px}
@@ -72,7 +71,7 @@
 .acc-backup{margin-bottom:18px;padding:14px 16px;border-radius:6px;background:var(--panel)}
 .acc-backup .acc-text{margin-bottom:10px}
 @media(max-width:860px){
-  .acc-page .backdrop svg:not(.backdrop-emulsion){opacity:.4}
+  .acc-page .backdrop svg:not(.backdrop-emulsion){opacity:.14}
   .acc-scroll{display:block}
   .acc-wrap{display:flex;flex-direction:column;align-items:stretch;gap:0;min-height:100%;padding:0}
   .acc-intro{padding:28px 20px 26px;max-width:600px;width:100%;margin:0 auto}

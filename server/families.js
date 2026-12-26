@@ -55,16 +55,22 @@ export function familyRoutes({config, db, limit, files, families, confirm}) {
       return db.tx(() => {
         const {rev} = db.get('SELECT rev FROM families WHERE id = ?', id) ?? {};
         if (rev !== base) throw new HttpError(409, 'conflict', {rev});
-        const state = {};
+        const state = {}, texts = {}; let count = 0, length = 0;
         for (const kind of KINDS) {
-          state[kind] = new Map(db.all('SELECT id, json FROM records WHERE family = ? AND kind = ?', id, kind).map(r => [r.id, JSON.parse(r.json)]));
-          for (const gone of del[kind]) state[kind].delete(gone);
-          for (const [key, record] of put[kind]) state[kind].set(key, record);
+          const rows = new Map(db.all('SELECT id, json FROM records WHERE family = ? AND kind = ?', id, kind).map(r => [r.id, r.json]));
+          state[kind] = new Map(Array.from(rows, ([key, json]) => [key, JSON.parse(json)]));
+          /* Only what is there: a list of millions of made-up ids would block everyone else */
+          del[kind] = del[kind].filter(gone => state[kind].delete(gone));
+          texts[kind] = new Map(Array.from(put[kind], ([key, record]) => [key, JSON.stringify(record)]));
+          for (const gone of del[kind]) rows.delete(gone);
+          for (const [key, record] of put[kind]) { state[kind].set(key, record); rows.set(key, texts[kind].get(key)); }
+          count += rows.size; for (const json of rows.values()) length += json.length;
         }
+        if (count > config.maxRecords || length > config.maxState) throw new HttpError(413, 'quota');
         checkState(state);
         for (const kind of KINDS) {
           for (const gone of del[kind]) db.run('DELETE FROM records WHERE family = ? AND kind = ? AND id = ?', id, kind, gone);
-          for (const [key, record] of put[kind]) db.run('INSERT INTO records (family, kind, id, json) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET json = excluded.json', id, kind, key, JSON.stringify(record));
+          for (const [key, json] of texts[kind]) db.run('INSERT INTO records (family, kind, id, json) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET json = excluded.json', id, kind, key, json);
         }
         files.unlinked(id, del.items); files.linked(id, put.items.keys());
         db.run('UPDATE families SET rev = rev + 1 WHERE id = ?', id);

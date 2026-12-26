@@ -24,7 +24,7 @@ FA.strings({
   'person.birthName.hint': ['Only if it was different', 'Nur falls er anders war'],
   'person.date.hint': ['For example 14.03.1948, 1948 or ca. 1890', 'Zum Beispiel 14.03.1948, 1948 oder ca. 1890'],
   'person.birthplace': ['Place of birth', 'Geburtsort'], 'person.bio': ['Story', 'Lebensgeschichte'],
-  'person.bio.hint': ['Work, places, habits, whatever you want to remember', 'Beruf, Orte, Eigenheiten, alles, was du festhalten möchtest'],
+  'person.bio.hint': ['Places, habits, whatever you want to remember', 'Orte, Eigenheiten, alles, was du festhalten möchtest'],
   'person.needName': ['Enter a first or last name.', 'Gib einen Vor- oder Nachnamen ein.'],
   'person.badDates': ['The date of death is before the date of birth. Check both dates.', 'Das Sterbedatum liegt vor dem Geburtsdatum. Prüfe beide Angaben.'],
   'person.portrait': ['Portrait', 'Porträt'], 'person.portrait.none': ['No photo', 'Kein Foto'], 'person.portrait.new': ['New photo', 'Neues Foto'],
@@ -41,6 +41,20 @@ FA.strings({
   'person.pick.hint': ['Only people who can have this connection are listed.', 'Hier stehen nur Personen, für die diese Verbindung möglich ist.'],
   'person.other': ['Other parent', 'Anderer Elternteil'], 'person.other.none': ['Unknown or someone else', 'Unbekannt oder jemand anderes'],
   'person.alsoParent': ['Also a parent of {names}', 'Auch Elternteil von {names}'],
+  'person.education': ['Education', 'Ausbildung'], 'person.career': ['Career', 'Beruf'],
+  'person.addPath': ['Add education or career', 'Ausbildung oder Beruf hinzufügen'],
+  'person.add.education': ['Add education', 'Ausbildung hinzufügen'], 'person.add.career': ['Add career', 'Beruf hinzufügen'],
+  'person.edit.education': ['Edit education', 'Ausbildung bearbeiten'], 'person.edit.career': ['Edit career', 'Beruf bearbeiten'],
+  'person.editEntry': ['Edit: {name}', 'Bearbeiten: {name}'], 'person.entryDeleted': ['{name} deleted', '{name} gelöscht'],
+  'person.what.education': ['Degree or training', 'Abschluss oder Ausbildung'], 'person.what.career': ['Job', 'Beruf oder Tätigkeit'],
+  'person.where.education': ['School, university or company', 'Schule, Hochschule oder Betrieb'], 'person.where.career': ['Employer or place', 'Arbeitgeber oder Ort'],
+  'person.from': ['From', 'Von'], 'person.to': ['Until', 'Bis'], 'person.notes': ['Notes', 'Notizen'],
+  'person.entry.hint': ['For example 1965 or ca. 1970. You can leave either one empty.', 'Zum Beispiel 1965 oder ca. 1970. Du kannst beides auch leer lassen.'],
+  'person.years.from': ['from {from}', 'ab {from}'], 'person.years.to': ['until {to}', 'bis {to}'],
+  'person.needWhat.education': ['Enter a degree or training, or a school.', 'Gib einen Abschluss, eine Ausbildung oder eine Schule ein.'],
+  'person.needWhat.career': ['Enter a job or an employer.', 'Gib einen Beruf oder einen Arbeitgeber ein.'],
+  'person.badYears': ['The end is before the beginning. Check both years.', 'Das Ende liegt vor dem Anfang. Prüfe beide Angaben.'],
+  'person.full': ['There is room for {n} entries here. Delete one first.', 'Hier ist Platz für {n} Einträge. Lösche zuerst einen.'],
   'person.search': ['Search by name', 'Nach Namen suchen'], 'person.noMatch': ['No one found', 'Niemand gefunden'],
 });
 const names = ids => new Intl.ListFormat(FA.lang).format(ids.map(id => FA.fullName(FA.person(id))));
@@ -142,7 +156,7 @@ const personFields = p => {
       if (p.id && !s.people[id]) FA.gone(); const q = s.people[id] ??= {id}, born = tx(q.born);
       for (const k of TEXTS) if (start[k] !== v[k] || q[k] == null) q[k] = v[k];
       if (item) s.items[item.id] = item; else if (v.portrait && v.portrait !== start.portrait && !s.items[v.portrait]) FA.gone();
-      if (item || (v.portrait || '') !== start.portrait) q.portrait = item?.id || v.portrait || null; q.portrait ??= null;
+      if (item || (v.portrait || '') !== start.portrait) q.portrait = item?.id || v.portrait || null; q.portrait ??= null; for (const k of FA.LISTS) q[k] ??= [];
       const f = FA.parentFamily(id); if (f && v.born && v.born !== born) place(s, f, id);
       then?.(s);
     }, {files});
@@ -209,6 +223,45 @@ FA.relativeActions = id => { const p = FA.person(id); if (!p || !FA.canEdit()) r
   return FA.actions(FA.fullName(p), [...['parent', 'partner', 'child', 'sibling'].map(add), FA.route.person === id ? null : {icon: 'person', label: t('person.open'), run: () => FA.go('person', id)},
     {icon: 'edit', label: t('person.edit'), run: () => FA.editPerson(id)}, {icon: 'trash', danger: true, label: t('person.delete'), run: () => FA.deletePerson(id)}]); };
 
+/* ---------- education and career ---------- */
+const ENTRY = ['what', 'where', 'from', 'to', 'notes'];
+const entryYears = e => { const from = tx(e.from), to = tx(e.to);
+  if (from && to) return from === to ? from : from + (/^\d+$/.test(from + to) ? '–' : ' – ') + to;
+  return from ? /^(from|since|ab|seit|von)\b/i.test(from) ? from : t('person.years.from', {from}) : to ? t('person.years.to', {to}) : ''; };
+const entryName = e => tx(e.what) || tx(e.where);
+/* kind: 'education', 'career', or nothing to let the person choose. entryId: the entry to change, or nothing for a new one. */
+const editEntry = (id, kind, entryId) => {
+  const e = entryId ? FA.person(id)?.[kind]?.find(x => x.id === entryId) : {}; if (!e || !FA.canEdit()) return;
+  if (!entryId && kind && FA.person(id)[kind]?.length >= FA.ENTRIES) return FA.toast(t('person.full', {n: FA.ENTRIES}));
+  const choose = !kind, start = {}, input = {}, labels = {}; kind ||= 'education';
+  const field = name => { start[name] = tx(e[name]).trim(); input[name] = el(name === 'notes' ? 'textarea' : 'input', {name, value: tx(e[name]), maxLength: name === 'notes' ? FA.ENTRY_NOTES : FA.SHORT, autocomplete: 'off'});
+    const f = FA.field(t('person.' + name), input[name]); labels[name] = f.firstChild; return f; };
+  const noName = errorLine(), badYears = errorLine(), label = () => { for (const k of ['what', 'where']) labels[k].textContent = t(`person.${k}.${kind}`); noName.hidden = true; };
+  const mode = k => el('label', {}, el('input', {type: 'radio', name: 'kind', value: k, checked: k === kind, onchange: () => { kind = k; label(); }}), t('person.' + k));
+  const fields = [choose ? el('div.person-mode', {role: 'radiogroup', 'aria-label': t('person.addPath')}, FA.LISTS.map(mode)) : '', field('what'), field('where'), noName,
+    el('div.row', {}, field('from'), field('to')), el('small.person-hint', {}, t('person.entry.hint')), badYears, field('notes')]; label();
+  const newId = FA.id('e'), remove = () => { d.close(); FA.change(s => { const p = s.people[id]; if (p?.[kind]) p[kind] = p[kind].filter(x => x.id !== entryId); }, {undo: t('person.entryDeleted', {name: entryName(e)})}); };
+  const d = FA.form({title: t(choose ? 'person.addPath' : `person.${entryId ? 'edit' : 'add'}.${kind}`), fields, saveLabel: entryId ? null : t('add'), extra: entryId ? [el('button.btn.danger', {type: 'button', onclick: remove}, t('delete'))] : [],
+    onsave: v => {
+      const named = v.what || v.where, order = !earlier(dateKey(v.to), dateKey(v.from));
+      showError(badYears, order ? '' : t('person.badYears'), input.to); showError(noName, named ? '' : t('person.needWhat.' + kind), input.what); if (!named || !order) return false;
+      /* Only this entry, and of it only what was changed here: someone else may have changed the rest. */
+      return FA.change(s => { const p = s.people[id]; if (!p) FA.gone(); const all = p[kind] ??= []; let q = all.find(x => x.id === (entryId || newId));
+        if (!q) { if (entryId) FA.gone(); all.push(q = {id: newId}); }
+        for (const k of ENTRY) if (start[k] !== v[k] || q[k] == null) q[k] = v[k]; });
+    }});
+  if (!choose && !entryId) input.what.focus(); return d;
+};
+const pathSections = p => {
+  const edit = FA.canEdit(), any = FA.LISTS.some(k => p[k]?.length), sortKey = e => FA.year(e.from) || FA.year(e.to) || '9999';
+  if (!any) return edit ? el('div.person-path', {}, el('button.btn', {type: 'button', onclick: () => editEntry(p.id)}, FA.icon('plus'), t('person.addPath'))) : null;
+  return el('div.person-path', {}, FA.LISTS.filter(k => edit || p[k]?.length).map(kind => el('section', {}, el('div.person-path-head', {}, el('h3', {}, t('person.' + kind)),
+    edit && el('button.btn', {type: 'button', 'aria-label': t('person.add.' + kind), onclick: () => editEntry(p.id, kind)}, FA.icon('plus'), t('add'))),
+    p[kind]?.length ? el('ul', {}, p[kind].slice().sort((a, b) => sortKey(a).localeCompare(sortKey(b))).map(e => el('li', {}, el('span.person-when', {}, entryYears(e)),
+      el('div', {}, el('b', {}, entryName(e)), tx(e.what) && tx(e.where) ? el('span', {}, tx(e.where)) : null, tx(e.notes) ? el('p', {}, tx(e.notes)) : null),
+      edit && el('button.icon-btn', {type: 'button', 'aria-label': t('person.editEntry', {name: entryName(e)}), title: t('edit'), onclick: () => editEntry(p.id, kind, e.id)}, FA.icon('edit'))))) : null)));
+};
+
 /* ---------- the page ---------- */
 let unfolded = null; /* id of the person whose long story is shown in full */
 FA.view('person', root => {
@@ -229,7 +282,7 @@ FA.view('person', root => {
       bio ? story : null,
       long ? el('button.person-more', {type: 'button', 'aria-expanded': String(unfolded === id), onclick: e => { unfolded = unfolded === id ? null : id; const open = unfolded === id;
         story.classList.toggle('folded', !open); e.currentTarget.textContent = t(open ? 'person.less' : 'person.more'); e.currentTarget.setAttribute('aria-expanded', open); }}, t(unfolded === id ? 'person.less' : 'person.more')) : null,
-      FA.mediaSection?.(id) || null,
+      pathSections(p), FA.mediaSection?.(id) || null,
       el('section.person-relatives', {}, el('h3', {}, t('person.relatives')), relatives.length ? el('div.person-groups', {}, relatives) : el('p.person-soft', {}, t('person.noRelatives')),
         FA.canEdit() && el('button.btn', {type: 'button', onclick: () => FA.relativeActions(id)}, FA.icon('plus'), t('person.addRelative')))));
   root.scrollTop = top;

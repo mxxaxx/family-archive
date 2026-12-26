@@ -63,3 +63,22 @@ label.person-row:hover{background:var(--panel)}
   .person-head h2{font-size:27px}
   .person-groups{gap:20px 24px}
 }
+/* Education and career */
+.person-path{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:20px}
+.person-path section{width:100%}
+.person-path-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.person-path-head h3{font-size:21px}
+.person-path-head .btn{padding:6px 14px 6px 10px}
+.person-path ul{margin:6px 0 0;padding:0;list-style:none}
+.person-path li{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:0 14px;padding:7px 0;line-height:1.35;overflow-wrap:anywhere}
+.person-path li b{display:block;font-weight:500}
+.person-path li div span,.person-when{color:var(--ink-soft)}
+.person-path li p{margin-top:4px;white-space:pre-line}
+.person-path li .icon-btn{margin:-9px -10px -9px -6px;color:var(--ink-soft)}
+@media(max-width:560px){
+  .person-path li{grid-template-columns:minmax(0,1fr) auto}
+  .person-when{grid-column:1;font-size:15px}
+  .person-when:empty{display:none}
+  .person-path li div{grid-column:1}
+  .person-path li .icon-btn{grid-column:2;grid-row:1/span 2;margin-top:-4px}
+}

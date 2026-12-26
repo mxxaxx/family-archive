@@ -47,5 +47,5 @@ export async function start(t, options = {}) {
   }
   return {app, base, dataDir, client, person, join, household};
 }
-export const human = (id, more) => ({id, first: id, last: '', birthName: '', born: '', died: '', birthplace: '', bio: '', portrait: null, ...more});
+export const human = (id, more) => ({id, first: id, last: '', birthName: '', born: '', died: '', birthplace: '', bio: '', education: [], career: [], portrait: null, ...more});
 export const item = (id, more) => ({id, kind: 'photo', title: '', date: '', notes: '', people: [], name: id + '.png', type: 'image/png', size: 3, added: '2026-01-02T03:04:05.000Z', thumb: false, ...more});

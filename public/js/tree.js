@@ -5,7 +5,7 @@ FA.strings({
   'tree.edit': ['Edit tree', 'Stammbaum bearbeiten'], 'tree.done': ['Done', 'Fertig'], 'tree.add': ['Add person', 'Person hinzufügen'],
   'tree.hint': ['Choose a person to change them or add relatives', 'Wähle eine Person zum Ändern oder Ergänzen'],
   'tree.in': ['Zoom in', 'Vergrößern'], 'tree.out': ['Zoom out', 'Verkleinern'], 'tree.fit': ['Show the whole tree', 'Ganzen Stammbaum zeigen'],
-  'tree.find': ['Find a person', 'Person suchen'], 'tree.find.label': ['Name', 'Name'], 'tree.find.none': ['No one with this name', 'Niemand mit diesem Namen'],
+  'tree.find': ['Find a person', 'Person suchen'], 'tree.find.label': ['Name, job or school', 'Name, Beruf oder Schule'], 'tree.find.none': ['No one found', 'Niemand gefunden'],
   'tree.empty.title': ['Who comes first?', 'Wer kommt zuerst?'],
   'tree.empty.text': ['Start with yourself or a grandparent. You can add everyone else from there.', 'Beginne mit dir oder deinen Großeltern. Alle anderen kommen von dort aus dazu.'],
   'tree.empty.button': ['Add the first person', 'Erste Person hinzufügen'],
@@ -340,8 +340,11 @@ const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/�
 function find() {
   const input = el('input', {type: 'search', autocomplete: 'off', enterKeyHint: 'search', oninput: list, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); out.querySelector('button')?.click(); } }}), out = el('div.menu-list');
   function list() { const words = plain(input.value).split(/\s+/).filter(Boolean);
-    const hits = Object.values(FA.state.people).filter(p => { const name = plain([FA.fullName(p), FA.tx(p.birthName)].join(' ')); return words.every(w => name.includes(w)); }).sort((a, b) => FA.fullName(a).localeCompare(FA.fullName(b), FA.lang));
-    out.replaceChildren(...hits.length ? hits.map(p => el('button.tree-hit', {type: 'button', onclick: () => { d.close(); FA.focusPerson(p.id); FA.go('person', p.id); }}, FA.portrait(p), el('span', {}, FA.fullName(p), el('small', {}, FA.years(p))))) : [el('p.tree-none', {}, t('tree.find.none'))]); }
+    /* Words that are not in the name may be in one job or school, which is then shown. Matching names come first. */
+    const hits = Object.values(FA.state.people).map(p => { const name = plain([FA.fullName(p), FA.tx(p.birthName)].join(' ')), rest = words.filter(w => !name.includes(w));
+      return {p, name: !rest.length, why: rest.length ? FA.LISTS.flatMap(k => p[k] ?? []).map(e => [e.what, e.where].map(FA.tx).filter(Boolean).join(', ')).find(s => rest.every(w => plain(s).includes(w))) : ''}; })
+      .filter(h => h.name || h.why).sort((a, b) => b.name - a.name || FA.fullName(a.p).localeCompare(FA.fullName(b.p), FA.lang));
+    out.replaceChildren(...hits.length ? hits.map(({p, why}) => el('button.tree-hit', {type: 'button', onclick: () => { d.close(); FA.focusPerson(p.id); FA.go('person', p.id); }}, FA.portrait(p), el('span', {}, FA.fullName(p), el('small', {}, FA.years(p)), why ? el('small', {}, why) : null))) : [el('p.tree-none', {}, t('tree.find.none'))]); }
   const d = FA.sheet({title: t('tree.find'), body: el('div', {}, FA.field(t('tree.find.label'), input), out)});
   d.classList.add('tree-find'); list(); input.focus();
 }

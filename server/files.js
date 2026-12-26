@@ -37,9 +37,14 @@ export function fileStore({config, db}) {
     reserved.set(family, (reserved.get(family) ?? 0) + size);
     const disk = newId(), temp = path.join(tmp, disk);
     try {
-      const handle = await open(temp, 'wx', 0o600); let got = 0;
+      const handle = await open(temp, 'wx', 0o600); let got = 0, checked = Date.now();
       try {
-        for await (const chunk of chunks(req)) { if ((got += chunk.length) > size) break; await handle.appendFile(chunk); }
+        for await (const chunk of chunks(req)) { 
+          if ((got += chunk.length) > size) break;
+          /* Someone who was removed must not go on filling the disk for hours */
+          if (Date.now() - checked >= 1000) { ctx.allow(); checked = Date.now(); }
+          await handle.appendFile(chunk);
+        }
         if (got !== size) throw invalid('Content-Length');
         await handle.sync();
       } finally { await handle.close(); }

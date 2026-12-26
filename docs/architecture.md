@@ -33,7 +33,7 @@ A family the caller does not belong to is always 404 `not_found`; a role that is
 | POST /api/login | `{email, password}` → `{user}` + cookie; 401 `wrong_login` (same answer and timing for unknown emails) |
 | POST /api/logout | → `{}` |
 | PATCH /api/me | `{name?}` → `{user}` |
-| POST /api/me/password | `{current, password}` → `{}`; ends all other sessions. 403 `wrong_password` |
+| POST /api/me/password | `{current, password}` → `{}` + new cookie; ends all other sessions. 403 `wrong_password` |
 | POST /api/me/logout-others | → `{}` |
 | DELETE /api/me | `{password}` → `{}`. 409 `still_creator` with `families: [names]` if the person is a creator |
 | POST /api/forgot | `{email, lang}` → `{}` always (mails a link `/#reset-<token>` valid 1 hour); 501 `no_mail` without SMTP |
@@ -42,7 +42,7 @@ A family the caller does not belong to is always 404 `not_found`; a role that is
 | PATCH /api/families/:id | `{name}` → `{family}` (creator) |
 | DELETE /api/families/:id | `{name}` must equal the family's name → `{}` (creator); removes files |
 | GET /api/families/:id/state?since=REV | → `{rev, role, state}`; 204 if `since` equals the current rev AND `role` query parameter (if given) equals the current role. `state` as below |
-| POST /api/families/:id/changes | `{base: rev, put: {people: {id: rec}, families: {}, items: {}}, del: {people: [ids], families: [], items: []}}` → `{rev}` (editor+). 409 `conflict` `{rev}` if `base` is not current. The resulting whole state must be valid or 400 `invalid`. All or nothing |
+| POST /api/families/:id/changes | `{base: rev, put: {people: {id: rec}, families: {}, items: {}}, del: {people: [ids], families: [], items: []}}` → `{rev}` (editor+). 409 `conflict` `{rev}` if `base` is not current. The resulting whole state must be valid or 400 `invalid`, and at most 50 000 records and 40 MB of text per family, or 413 `quota`. All or nothing |
 | PUT /api/families/:id/files/:fileId | raw bytes, `Content-Type` = file's type, Content-Length required → 201 `{size}` (editor+). `fileId` = item id, or item id + `-thumb`. Streamed to a temp file, then renamed. 413 `too_large` / `quota` ; 409 `exists` if already there. Files not referenced by any item are swept 7 days after upload or removal, so Undo works (after 1 hour already if the family's quota is full) |
 | GET, HEAD /api/families/:id/files/:fileId | the bytes; supports Range, ETag; `Cache-Control: private, max-age=31536000, immutable`; safe headers (see security) (`?download=NAME` → attachment) |
 | GET /api/families/:id/members | → `{members: [{id, name, email, role, joined}], invites: [{id, role, note, created, expires, by}]}`. `email` and `invites` only for the creator (else email omitted and invites `[]`) |
@@ -58,18 +58,20 @@ A family the caller does not belong to is always 404 `not_found`; a role that is
 ### state
 ```
 {version: 1, name, sample: false,
- people:   {id: {id, first, last, birthName, born, died, birthplace, bio, portrait: itemId|null}},
+ people:   {id: {id, first, last, birthName, born, died, birthplace, bio, education: [entry], career: [entry], portrait: itemId|null}},
  families: {id: {id, partners: [0..2 person ids], children: [person ids]}},   // couples inside the tree, not accounts
  items:    {id: {id, kind: 'photo'|'video'|'document', title, date, notes, people: [person ids], name, type, size, added: ISO, thumb: bool, ratio?: number}}}
+entry = {id, what, where, from, to, notes}   // what: degree, training or job; where: school, company or place; from, to: free text such as "ca. 1970"
 ```
+Entries have an id, unique within the person (both lists together), so that two people can change different entries at once. At most 50 per list, in any order: the page sorts them by year. People stored before there were lists come without them; the page reads that as `[]`.
 Text fields are a string or `{en, de}` (from old prototype backups). Ids match `^[A-Za-z0-9_-]{1,64}$`; reject `__proto__`, `constructor`, `prototype` and ids ending in `-thumb`. Missing fields are filled with empty values; only `id` and an item's `kind` are required.
-Server rules: every reference exists (portrait may point to a missing item only if null: reject dangling), a person is a child in at most one couple, nobody is their own ancestor, no duplicates in lists, known fields only (unknown fields rejected), text lengths: bio and notes 50 000, others 500. An item whose file was never uploaded is allowed (damaged backup entries). `families` with fewer than 2 people in total are allowed by the server.
+Server rules: every reference exists (portrait may point to a missing item only if null: reject dangling), a person is a child in at most one couple, nobody is their own ancestor, no duplicates in lists, known fields only (unknown fields rejected), text lengths: bio and an item's notes 50 000, an entry's notes 5000, others 500. An item whose file was never uploaded is allowed (damaged backup entries). `families` with fewer than 2 people in total are allowed by the server.
 `name` comes from the account family and is changed only with PATCH, which does not change `rev`.
 
 ## Security rules
-- Passwords: scrypt (N=2^17, r=8, p=1, 16-byte salt), async, at most 4 at a time. Sessions, invitations and reset links: 32 random bytes, base64url, only their SHA-256 is stored. Sessions last 60 days, renewed on use; HttpOnly, SameSite=Lax, Path=/.
+- Passwords: scrypt (N=2^17, r=8, p=1, 16-byte salt), async, at most 2 at a time and 100 waiting (then 429). Sessions, invitations and reset links: 32 random bytes, base64url, only their SHA-256 is stored. Sessions last 60 days, renewed on use; HttpOnly, SameSite=Lax, Path=/.
 - Membership is read from the database on every request, so removing someone works at once.
-- Login limits per address and per email+address; sign-up, forgot, reset and invite look-up limited per address.
+- Login limits per address and per email+address; password checks (right or wrong) per address; sign-up, forgot, reset and invite look-up limited per address.
 - Page headers: CSP `default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`, nosniff, Referrer-Policy no-referrer, HSTS when https. Tokens in links sit after `#`, so they never reach server logs.
 - Uploaded files may be hostile: they are served with `Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'`, nosniff, `Cross-Origin-Resource-Policy: same-origin`; only raster images, svg, audio, video and pdf inline, everything else as `application/octet-stream` attachment.
 - API answers are `Cache-Control: no-store`. Nothing about people or file names is logged.
