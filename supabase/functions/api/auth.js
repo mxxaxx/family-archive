@@ -1,7 +1,8 @@
 import {randomBytes, scrypt, timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import {newId, newToken, sha} from './db.js';
-import {HttpError, forbidden, invalid, line, notFound} from './http.js';
+import {asksOf} from './families.js';
+import {HttpError, forbidden, invalid, line, notFound, readUsername} from './http.js';
 
 const derive = promisify(scrypt);
 const COMMON = new Set(`1234567890 0123456789 0987654321 12345678910 123456789a 1q2w3e4r5t 1qaz2wsx3edc abcdefghij qwertyuiop qwertzuiop qwerty12345 qwerty123456
@@ -21,7 +22,16 @@ function cleanEmail(value) {
   if (email.length > 254 || !/^[^\s\p{Cc}<>()[\],;:\\"@]+@[^\s\p{Cc}<>()[\],;:\\"@]+$/u.test(email)) throw invalid('email');
   return email;
 }
-const pub = ({id, email, name, owner}) => ({id, email, name, ...owner && {owner: true}});
+const RESERVED = new Set(`admin administrator root support system help helpdesk info owner creator moderator mod staff team official security service api www mail
+  postmaster webmaster hostmaster noreply me you null undefined everyone nobody anonymous guest user family archive familyarchive familienarchiv supabase github`.split(/\s+/));
+const taken = () => new HttpError(409, 'username_taken');
+function cleanUsername(value) {
+  const username = readUsername(value);
+  if (!username) throw invalid('username');
+  if (RESERVED.has(username.replace(/[._-]/g, ''))) throw taken();
+  return username;
+}
+const pub = ({id, email, username, name, owner}) => ({id, email, username, name, ...owner && {owner: true}});
 const expired = () => new HttpError(410, 'expired');
 
 export function auth({config, db, limit, families}) {
@@ -44,6 +54,8 @@ export function auth({config, db, limit, families}) {
 
   const endOthers = (q, ctx) => q.run('DELETE FROM app.sessions WHERE account = $1 AND hash <> $2', ctx.user.id, ctx.session);
   const noUsers = async q => !await q.get('SELECT 1 FROM app.users LIMIT 1');
+  /* What the owner of the site chose, or the default */
+  const signups = async q => (await q.get('SELECT signups FROM app.meta')).signups ?? config.signups;
   /* → the token, which the page keeps and sends as "Authorization: Bearer <token>" */
   async function signIn(q, ctx, user) {
     const token = newToken();
@@ -56,7 +68,7 @@ export function auth({config, db, limit, families}) {
     ctx.user = ctx.session = null;
     if (!ctx.token) return;
     const hash = sha(ctx.token);
-    const row = await q.get(`SELECT u.id, u.email, u.name, u.owner, s.expires < now() + ($2::int - 86400) * interval '1 second' AS aging
+    const row = await q.get(`SELECT u.id, u.email, u.username, u.name, u.owner, s.expires < now() + ($2::int - 86400) * interval '1 second' AS aging
       FROM app.sessions s JOIN app.users u ON u.id = s.account WHERE s.hash = $1 AND s.expires > now()`, hash, config.sessionTtl);
     if (!row) return;
     if (row.aging) await q.run("UPDATE app.sessions SET expires = now() + $2::int * interval '1 second' WHERE hash = $1", hash, config.sessionTtl);
@@ -73,11 +85,11 @@ export function auth({config, db, limit, families}) {
 
   const routes = {
     'GET /me': {open: true, async run(ctx) {
-      return {user: ctx.user, families: ctx.user ? await families.list(db, ctx.user.id) : [],
-        config: {signups: ctx.user || !await noUsers(db) || (await db.get('SELECT setup FROM app.meta')).setup ? config.signups : 'open', maxFile: config.maxFile, quota: config.quota}};
+      return {user: ctx.user, families: ctx.user ? await families.list(db, ctx.user.id) : [], ...ctx.user && await asksOf(db, ctx.user.id),
+        config: {signups: await noUsers(db) ? (await db.get('SELECT setup FROM app.meta')).setup ? 'invite' : 'open' : await signups(db), maxFile: config.maxFile, quota: config.quota}};
     }},
     'POST /signup': {open: true, async run(ctx) {
-      const {body} = ctx, name = line(body.name, 'name'), email = cleanEmail(body.email);
+      const {body} = ctx, name = line(body.name, 'name'), username = cleanUsername(body.username), email = cleanEmail(body.email);
       checkPassword(body.password, email);
       await limit.take('signup', ctx.ip);
       const check = async q => {
@@ -85,17 +97,18 @@ export function auth({config, db, limit, families}) {
         /* With a set-up link, nobody else can become the owner by being quicker */
         if (first && setup && (typeof body.invite !== 'string' || sha(body.invite) !== setup)) throw new HttpError(403, 'signups_closed');
         const invited = typeof body.invite === 'string' && await q.get('SELECT 1 FROM app.invites WHERE hash = $1 AND expires > now()', sha(body.invite));
-        if (config.signups !== 'open' && !invited && !first) throw new HttpError(403, 'signups_closed');
+        if (!invited && !first && await signups(q) !== 'open') throw new HttpError(403, 'signups_closed');
         if (await q.get('SELECT 1 FROM app.users WHERE email = $1', email)) throw new HttpError(409, 'email_taken');
+        if (await q.get('SELECT 1 FROM app.users WHERE username = $1', username)) throw taken();
         return first;
       };
       await check(db);
-      const pass = await hashPassword(body.password), user = {id: newId(), email, name};
+      const pass = await hashPassword(body.password), user = {id: newId(), email, username, name};
       return db.tx(async q => {
         /* One sign-up at a time: there is only one very first account, the owner of the site */
         await q.run('SELECT pg_advisory_xact_lock(7101)');
         user.owner = await check(q);
-        await q.run('INSERT INTO app.users (id, email, name, pass, owner) VALUES ($1, $2, $3, $4, $5)', user.id, email, name, pass, user.owner);
+        await q.run('INSERT INTO app.users (id, email, username, name, pass, owner) VALUES ($1, $2, $3, $4, $5, $6)', user.id, email, username, name, pass, user.owner);
         return [201, {user: pub(user), token: await signIn(q, ctx, user.id)}];
       });
     }},
@@ -118,8 +131,13 @@ export function auth({config, db, limit, families}) {
       return {};
     }},
     'PATCH /me': {async run(ctx) {
-      if (ctx.body.name !== undefined) { ctx.user.name = line(ctx.body.name, 'name'); await db.run('UPDATE app.users SET name = $1 WHERE id = $2', ctx.user.name, ctx.user.id); }
-      return {user: ctx.user};
+      const {user, body} = ctx;
+      const name = body.name === undefined ? null : line(body.name, 'name'), username = body.username === undefined ? null : cleanUsername(body.username);
+      /* "Taken" tells that an account exists, so this is limited like looking for people */
+      if (username && username !== user.username) { await limit.take('find', user.id); await limit.take('findIp', ctx.ip); }
+      const now = await db.get('UPDATE app.users SET name = coalesce($1, name), username = coalesce($2, username) WHERE id = $3 RETURNING id, email, username, name, owner', name, username, user.id);
+      if (!now) throw new HttpError(401, 'signed_out');
+      return {user: pub(now)};
     }},
     'POST /me/password': {async run(ctx) {
       const {current, password} = ctx.body;
@@ -150,6 +168,12 @@ export function auth({config, db, limit, families}) {
         return {};
       });
     }},
+    'PATCH /site': {async run(ctx) {
+      if (!ctx.user.owner) throw forbidden();
+      if (!['open', 'invite'].includes(ctx.body.signups)) throw invalid('signups');
+      await db.run('UPDATE app.meta SET signups = $1', ctx.body.signups);
+      return {signups: ctx.body.signups};
+    }},
     /* Instead of a mail: the owner of the site passes the link on */
     'POST /reset-links': {async run(ctx) {
       if (!ctx.user.owner) throw forbidden();
@@ -173,7 +197,7 @@ export function auth({config, db, limit, families}) {
       return db.tx(async q => {
         const used = await q.get('DELETE FROM app.resets WHERE hash = $1 AND expires > now() RETURNING account', hash);
         if (!used) throw expired();
-        const user = await q.get('UPDATE app.users SET pass = $1 WHERE id = $2 RETURNING id, email, name, owner', pass, used.account);
+        const user = await q.get('UPDATE app.users SET pass = $1 WHERE id = $2 RETURNING id, email, username, name, owner', pass, used.account);
         await q.run('DELETE FROM app.resets WHERE account = $1', user.id);
         await q.run('DELETE FROM app.sessions WHERE account = $1', user.id);
         return {user: pub(user), token: await signIn(q, ctx, user.id)};

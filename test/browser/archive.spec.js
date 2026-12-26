@@ -122,7 +122,7 @@ test('a backup brings an emptied archive back', async ({open}, info) => {
 
 test('German follows the browser, and the choice of a language stays', async ({open}) => {
   const page = await open({locale: 'de-DE'});
-  await expect(button(page.locator('.acc-tabs'), 'Konto anlegen')).toBeVisible();
+  await expect(button(page, 'Konto anlegen')).toBeVisible();
   await household(page);
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await expect(page.locator('nav')).toContainText('Stammbaum');
