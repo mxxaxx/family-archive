@@ -51,7 +51,7 @@ test('a photo, a video and a document are uploaded, and the video can seek', asy
   await page.reload();
   await expect.poll(() => page.locator('#view-person .media-photo img').evaluate(i => i.naturalWidth)).toBeGreaterThan(0);
   await page.locator('#view-person .media-photo').click();
-  await expect.poll(() => page.locator('.media-big').evaluate(i => i.src.endsWith('-thumb') ? 0 : i.naturalWidth)).toBe(320);
+  await expect.poll(() => page.locator('.media-big').evaluate(i => /-thumb\?/.test(i.src) ? 0 : i.naturalWidth)).toBe(320);
   await page.keyboard.press('Escape');
   await page.locator('#view-person .media-doc').click();
   await expect(page.locator('.media-page canvas')).toBeVisible();
@@ -117,7 +117,7 @@ test('a backup brings an emptied archive back', async ({open}, info) => {
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await card(page, 'Ida Berg').click();
   await page.locator('#view-person .media-photo').click();
-  await expect.poll(() => page.locator('.media-big').evaluate(i => i.src.endsWith('-thumb') ? 0 : i.naturalWidth)).toBe(320);
+  await expect.poll(() => page.locator('.media-big').evaluate(i => /-thumb\?/.test(i.src) ? 0 : i.naturalWidth)).toBe(320);
 });
 
 test('German follows the browser, and the choice of a language stays', async ({open}) => {

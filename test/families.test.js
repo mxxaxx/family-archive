@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import {PASSWORD, human, item, start} from './helper.js';
 
 test('what each role may do', async t => {
-  const {app, household} = await start(t), home = await household(), {id, creator, stranger} = home, f = `/families/${id}`, roles = ['viewer', 'editor', 'creator'];
-  const rev = () => app.db.get('SELECT rev FROM families WHERE id = ?', id).rev;
+  const {sql, household} = await start(t), home = await household(), {id, creator, stranger} = home, f = `/families/${id}`, roles = ['viewer', 'editor', 'creator'];
+  const rev = async () => (await sql`SELECT rev FROM app.families WHERE id = ${id}`)[0].rev;
   let n = 0;
-  const upload = async c => { const r = await c.upload(id, 'up' + n++, 'x'); return {status: r.status, ...await r.json()}; };
+  const upload = async c => { const [status, error] = await c.upload(id, 'up' + n++, 'x'); return {status, error}; };
   /* [lowest role, action]. Handing over, leaving and deleting have their own tests. */
   const table = {
     state: ['viewer', c => c.call('GET', f + '/state')], members: ['viewer', c => c.call('GET', f + '/members')],
-    download: ['viewer', async c => { await creator.upload(id, 'pic', 'abc'); const r = await c.raw('GET', `/api${f}/files/pic`); return {status: r.status, ...!r.ok && await r.json()}; }],
-    change: ['editor', c => c.call('POST', f + '/changes', {base: rev(), put: {people: {['p' + n]: human('p' + n++)}}})], upload: ['editor', upload],
+    download: ['viewer', async c => { await creator.upload(id, 'pic', 'abc'); const r = await c.urls(id, 'pic'); if (r.urls) assert.equal(await (await fetch(r.urls.pic)).text(), 'abc'); return r; }],
+    change: ['editor', async c => c.call('POST', f + '/changes', {base: await rev(), put: {people: {['p' + n]: human('p' + n++)}}})], upload: ['editor', upload],
     rename: ['creator', c => c.call('PATCH', f, {name: 'Blum'})], invite: ['creator', c => c.call('POST', f + '/invites', {role: 'viewer'})],
     revoke: ['creator', async c => { const {id: invite} = await creator.ok('POST', f + '/invites', {role: 'viewer'}); return c.call('DELETE', `${f}/invites/${invite}`); }],
     role: ['creator', c => c.call('PATCH', `${f}/members/${home.viewer.user.id}`, {role: 'viewer'})],
@@ -65,14 +65,15 @@ test('families do not see each other', async t => {
   const {id: invite, token} = await creator.ok('POST', f + '/invites', {role: 'editor'});
   /* Someone who is creator of another family, using ids of the first */
   const other = await person('Otto'), own = (await other.ok('POST', '/families', {name: 'Vogel'})).family.id, o = `/families/${own}`;
-  assert.equal((await other.raw('GET', `/api${o}/files/pic`)).status, 404);
+  for (const name of ['pic', `../${id}/pic`]) { const r = await other.urls(own, name); assert.ok(!r.urls || !Object.keys(r.urls).length, name); }
+  await other.fails(404, 'not_found', 'POST', f + '/urls', {ids: ['pic']}); await other.fails(404, 'not_found', 'POST', f + '/uploads', {files: [{id: 'x', size: 1}]});
   await other.fails(404, 'not_found', 'DELETE', `${o}/invites/${invite}`);
   await other.fails(404, 'not_found', 'DELETE', `${o}/members/${creator.user.id}`); await other.fails(404, 'not_found', 'PATCH', `${o}/members/${creator.user.id}`, {role: 'viewer'});
   await other.fails(404, 'not_found', 'POST', `${o}/handover`, {userId: creator.user.id, password: PASSWORD});
   await other.fails(400, 'invalid', 'POST', `${o}/changes`, {base: 1, put: {items: {x: item('x', {people: ['a']})}}});
   await other.ok('POST', `${o}/changes`, {base: 1, put: {people: {a: human('a', {first: 'Other'})}}, del: {items: ['pic']}});
   const {state} = await creator.ok('GET', f + '/state');
-  assert.deepEqual([state.people.a.first, Object.keys(state.items)], ['a', ['pic']]); assert.equal((await creator.raw('GET', `/api${f}/files/pic`)).status, 200);
+  assert.deepEqual([state.people.a.first, Object.keys(state.items)], ['a', ['pic']]); assert.ok((await creator.urls(id, 'pic')).urls.pic);
   await other.ok('POST', '/invites/look', {token});
   await join(other, own, creator, 'viewer');
   assert.deepEqual((await creator.ok('GET', '/me')).families.map(x => [x.name, x.role, x.members, x.people]), [['Blum', 'creator', 3, 1], ['Vogel', 'viewer', 2, 1]]);
@@ -80,10 +81,10 @@ test('families do not see each other', async t => {
 });
 
 test('invitations', async t => {
-  const {app, client, household} = await start(t), {id, creator, viewer, stranger} = await household(), f = `/families/${id}`, out = client();
+  const {sql, client, household} = await start(t), {id, creator, viewer, stranger} = await household(), f = `/families/${id}`, out = client();
   await creator.fails(400, 'invalid', 'POST', f + '/invites', {role: 'creator'});
   const {token, expires} = await creator.ok('POST', f + '/invites', {role: 'editor'});
-  assert.ok(Math.abs(Date.parse(expires) - Date.now() - 14 * 864e5) < 60_000); assert.ok(!JSON.stringify(app.db.all('SELECT * FROM invites')).includes(token));
+  assert.ok(Math.abs(Date.parse(expires) - Date.now() - 14 * 864e5) < 60_000); assert.ok(!JSON.stringify(await sql`SELECT * FROM app.invites`).includes(token));
   const look = async c => { const {status, headers, ...rest} = await c.ok('POST', '/invites/look', {token}); return rest; };
   assert.deepEqual(await look(out), {family: 'Blum', by: 'Clara', role: 'editor', member: false}); assert.deepEqual(await look(viewer), {family: 'Blum', by: 'Clara', role: 'editor', member: true, familyId: id});
   await out.fails(401, 'signed_out', 'POST', '/invites/accept', {token});
@@ -91,7 +92,7 @@ test('invitations', async t => {
   assert.deepEqual((await stranger.ok('POST', '/invites/accept', {token})).family, {id, name: 'Blum', role: 'editor', members: 4, people: 0});
   await out.fails(410, 'expired', 'POST', '/invites/look', {token}); await viewer.fails(410, 'expired', 'POST', '/invites/accept', {token});
   const two = await creator.ok('POST', f + '/invites', {role: 'viewer'}); await creator.ok('DELETE', `${f}/invites/${two.id}`); await out.fails(410, 'expired', 'POST', '/invites/look', {token: two.token});
-  const three = await creator.ok('POST', f + '/invites', {role: 'viewer'}); app.db.run('UPDATE invites SET expires = 1');
+  const three = await creator.ok('POST', f + '/invites', {role: 'viewer'}); await sql`UPDATE app.invites SET expires = '2000-01-01'`;
   await out.fails(410, 'expired', 'POST', '/invites/look', {token: three.token}); assert.deepEqual((await creator.ok('GET', f + '/members')).invites, []);
 });
 
@@ -116,14 +117,14 @@ test('changes: revisions, conflicts, all or nothing', async t => {
 });
 
 test('education and career', async t => {
-  const {app, household} = await start(t), {id, editor, viewer} = await household(), f = `/families/${id}`;
+  const {sql, household} = await start(t), {id, editor, viewer} = await household(), f = `/families/${id}`;
   const entry = more => ({id: 'e1', what: '', where: '', from: '', to: '', notes: '', ...more});
   const education = [entry({what: {en: 'Carpenter', de: 'Tischlerin'}, from: 'ca. 1965', notes: 'x'.repeat(5000)})], career = Array.from({length: 50}, (_, i) => entry({id: 'c' + i, where: 'x'.repeat(500)}));
   await editor.ok('POST', f + '/changes', {base: 1, put: {people: {a: human('a', {education, career}), b: human('b', {career: [{id: 'e1', what: 'Baker'}]})}}});
   const {people} = (await viewer.ok('GET', f + '/state')).state;
   assert.deepEqual([people.a.education, people.a.career, people.b.education, people.b.career], [education, career, [], [entry({what: 'Baker'})]]);
   /* A record from before there were lists stays readable, and gets them with its next change */
-  const {education: e, career: c, ...old} = human('old'); app.db.run("INSERT INTO records (family, kind, id, json) VALUES (?, 'people', 'old', ?)", id, JSON.stringify(old));
+  const {education: e, career: c, ...old} = human('old'); await sql`INSERT INTO app.records (family, kind, id, json) VALUES (${id}, 'people', 'old', ${JSON.stringify(old)})`;
   assert.deepEqual((await viewer.ok('GET', f + '/state')).state.people.old, old);
   await editor.ok('POST', f + '/changes', {base: 2, put: {people: {old}}}); assert.deepEqual((await viewer.ok('GET', f + '/state')).state.people.old, human('old'));
 });
@@ -146,7 +147,7 @@ test('the state must be valid', async t => {
     'unknown kind': {pets: {}}, 'list': {people: []}, 'null': {people: {a: null}},
   };
   for (const [what, put] of Object.entries(bad)) { const r = await a.call('POST', url, {base: 1, put: {...put, people: put.people ?? people}}); assert.deepEqual([r.status, r.error, typeof r.field], [400, 'invalid', 'string'], what); }
-  const proto = await a.raw('POST', '/api' + url, {headers: {'content-type': 'application/json'}, body: '{"base":1,"put":{"people":{"__proto__":{"id":"__proto__"}}}}'}); assert.equal(proto.status, 400);
+  const proto = await a.raw('POST', url, {headers: {'content-type': 'application/json'}, body: '{"base":1,"put":{"people":{"__proto__":{"id":"__proto__"}}}}'}); assert.equal(proto.status, 400);
   await a.fails(400, 'invalid', 'POST', url, {base: '1'}); await a.fails(400, 'invalid', 'POST', url, {base: 1, del: {people: 'a'}});
   /* Cousins who marry: two ways to the same ancestor are no circle. And a line of 5000 generations. */
   const line = Array.from({length: 5000}, (_, i) => 'n' + i);

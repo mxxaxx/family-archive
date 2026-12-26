@@ -1,5 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' blob: data: https://*.supabase.co; img-src 'self' blob: data: https://*.supabase.co; media-src 'self' blob: data: https://*.supabase.co; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
 <title>Family archive</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="color-scheme" content="light dark"><meta name="theme-color" content="#1d364c">
@@ -36,6 +38,7 @@
   <section id="view-page" hidden></section>
 </main>
 <div id="toasts" role="status" aria-live="polite"></div>
+<script src="js/config.js"></script>
 <script src="js/core.js"></script>
 <script src="js/backdrop.js"></script>
 <script src="js/tree.js"></script>

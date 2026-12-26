@@ -1,6 +1,6 @@
 import {test, expect, PASSWORD, button, card, fillAccount, fillForm, firstPerson, household, inviteLink, joinAs, menu, newEmail, send, signUp, startFamily, toast} from './helper.js';
 
-const POLL = {timeout: 15_000}; /* the page looks for news every 10 seconds */
+const POLL = {timeout: 40_000}; /* the page looks for news every 30 seconds */
 const members = page => menu(page, 'Family members');
 
 test('an invited editor joins with a new account and can change the tree', async ({open}) => {
@@ -30,7 +30,7 @@ test('an invited viewer sees everything but no edit controls, and the server ref
   await expect(viewer.locator('#view-media').getByRole('button', {name: /add/i})).toHaveCount(0);
   const none = {people: {}, families: {}, items: {}};
   expect(await send(viewer, 'POST', '/changes', {base: 1, put: none, del: {people: [], families: [], items: []}})).toBe(403);
-  expect(await send(viewer, 'PUT', '/files/photo1', {})).toBe(403);
+  expect(await send(viewer, 'POST', '/uploads', {files: [{id: 'photo1', size: 1}]})).toBe(403);
   expect(await send(viewer, 'POST', '/invites', {role: 'editor'})).toBe(403);
   expect(await send(viewer, 'PATCH', '', {name: 'Mine'})).toBe(403);
 });

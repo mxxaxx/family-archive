@@ -22,14 +22,15 @@ FA.strings({
   'acc.e.wrong_login': ['Email and password do not match. Check both.', 'E-Mail und Passwort passen nicht zusammen. Prüfe beides.'],
   'acc.e.wrong_password': ['This password is not correct.', 'Dieses Passwort stimmt nicht.'],
   'acc.e.still_creator': ['You are still the creator of a family. Hand it over or delete it first.', 'Du verwaltest noch eine Familie. Übergib oder lösche sie zuerst.'],
-  'acc.e.no_mail': ['This site cannot send email. Ask the person who runs it to set a new password for you.', 'Diese Seite kann keine E-Mails senden. Bitte die Person, die sie betreibt, dir ein neues Passwort zu geben.'],
+  'acc.e.still_owner': ['You run this site and can help others sign in again, so your account stays until all other accounts are deleted.', 'Du betreibst diese Seite und kannst anderen beim Anmelden helfen. Dein Konto bleibt deshalb, bis alle anderen Konten gelöscht sind.'],
+  'acc.e.no_account': ['There is no account with this email.', 'Mit dieser E-Mail gibt es kein Konto.'],
   'acc.e.expired': ['This link no longer works.', 'Dieser Link funktioniert nicht mehr.'],
   'acc.e.unknown': ['That did not work. The server reported a problem. Try again in a moment.', 'Das hat nicht geklappt. Der Server meldet ein Problem. Versuch es gleich noch einmal.'],
   /* welcome */
   'acc.title': ['One place for your family’s photos, letters and stories', 'Ein Ort für die Fotos, Briefe und Geschichten deiner Familie'],
   'acc.about': ['Build the family tree together and add pictures, films and documents to each person. Only people invited to your family can see it here.',
     'Ihr baut den Stammbaum gemeinsam und legt zu jeder Person Bilder, Filme und Dokumente ab. Sehen können ihn hier nur Menschen, die zu deiner Familie eingeladen sind.'],
-  'acc.about.server': ['Everything is stored on the server of the person who runs this site.', 'Alles liegt auf dem Server der Person, die diese Seite betreibt.'],
+  'acc.about.server': ['Everything is stored in a private database and file store at the hosting service Supabase. The person who runs this site set it up and has access to it.', 'Alles liegt in einer privaten Datenbank und Dateiablage beim Dienst Supabase. Die Person, die diese Seite betreibt, hat sie eingerichtet und Zugang dazu.'],
   'acc.mode': ['Sign in or create an account', 'Anmelden oder Konto anlegen'],
   'acc.signin': ['Sign in', 'Anmelden'], 'acc.signup': ['Create account', 'Konto anlegen'],
   'acc.signin.join': ['Sign in and join', 'Anmelden und beitreten'], 'acc.signup.join': ['Create account and join', 'Konto anlegen und beitreten'],
@@ -38,13 +39,8 @@ FA.strings({
   'acc.rule': ['At least 10 characters. A few random words are strong and easy to remember.', 'Mindestens 10 Zeichen. Ein paar zufällige Wörter sind sicher und leicht zu merken.'],
   'acc.show': ['Show', 'Zeigen'], 'acc.hide': ['Hide', 'Verbergen'], 'acc.show.label': ['Show password', 'Zeigen: Passwort'], 'acc.hide.label': ['Hide password', 'Verbergen: Passwort'],
   'acc.forgot': ['Forgot your password?', 'Passwort vergessen?'], 'acc.back': ['Back to sign in', 'Zurück zur Anmeldung'],
-  'acc.forgot.title': ['Set a new password', 'Neues Passwort setzen'],
-  'acc.forgot.text': ['Enter the email of your account. You will get a link that works for one hour.', 'Gib die E-Mail deines Kontos ein. Du bekommst einen Link, der eine Stunde lang gilt.'],
-  'acc.forgot.send': ['Send link', 'Link senden'],
-  'acc.forgot.sent': ['If there is an account for {email}, a link is on its way. Look in your spam folder too.', 'Falls es ein Konto für {email} gibt, ist ein Link unterwegs. Sieh auch im Spam-Ordner nach.'],
-  'acc.forgot.sent.title': ['Check your email', 'Sieh in deine E-Mails'],
-  'acc.forgot.nomail': ['This site cannot send email. Ask the person who runs it, usually the one who gave you the address. They can set a new password for you.',
-    'Diese Seite kann keine E-Mails senden. Wende dich an die Person, die sie betreibt, meist die, von der du die Adresse hast. Sie kann dir ein neues Passwort geben.'],
+  'acc.forgot.text': ['Ask the person who runs this site, usually the one who gave you the address. They can create a link for you, and with it you choose a new password. The link works for one hour.',
+    'Wende dich an die Person, die diese Seite betreibt, meist die, von der du die Adresse hast. Sie kann dir einen Link erstellen, mit dem du ein neues Passwort wählst. Der Link gilt eine Stunde lang.'],
   'acc.forgot.invite': ['When you have your new password, open the invitation link again.', 'Öffne den Einladungslink noch einmal, sobald du dein neues Passwort hast.'],
   'acc.closed.title': ['You need an invitation', 'Du brauchst eine Einladung'],
   'acc.closed.text': ['New accounts on this site are by invitation only. Ask the creator of your family to send you a link, then open it here.', 'Neue Konten gibt es auf dieser Seite nur mit Einladung. Bitte die Person, die deine Familie verwaltet, um einen Link und öffne ihn dann.'],
@@ -79,7 +75,12 @@ FA.strings({
   'acc.reset.title': ['Choose a new password', 'Wähle ein neues Passwort'], 'acc.reset.text': ['You will be signed out on all other devices.', 'Auf allen anderen Geräten wirst du abgemeldet.'],
   'acc.reset.save': ['Save password', 'Passwort speichern'], 'acc.reset.done': ['Your new password is saved', 'Dein neues Passwort ist gespeichert'],
   'acc.reset.expired': ['This link no longer works', 'Dieser Link gilt nicht mehr'], 'acc.reset.expired.text': ['It was already used or is older than one hour.', 'Er wurde schon benutzt oder ist älter als eine Stunde.'],
-  'acc.reset.again': ['Get a new link', 'Neuen Link anfordern'],
+  'acc.reset.again': ['How to get a new link', 'So bekommst du einen neuen Link'],
+  /* the owner of the site helps someone */
+  'acc.help': ['Help someone sign in again', 'Jemandem beim Anmelden helfen'], 'acc.help.sub': ['Create a link for a new password', 'Einen Link für ein neues Passwort erstellen'],
+  'acc.help.text': ['Did someone forget their password? Enter the email of their account and send them the link you get. You do not see their password.', 'Hat jemand das Passwort vergessen? Gib die E-Mail des Kontos ein und schick der Person den Link, den du bekommst. Das Passwort siehst du nicht.'],
+  'acc.help.link': ['Link for a new password', 'Link für ein neues Passwort'], 'acc.help.link.text': ['It works once, until {time}. Send it only to the owner of the account {email}: whoever opens it can choose the password and sign in.', 'Er gilt einmal, bis {time} Uhr. Schick ihn nur der Person, der das Konto {email} gehört: Wer ihn öffnet, kann das Passwort wählen und sich anmelden.'],
+  'acc.help.now': ['The link is shown only now. You can create a new one at any time.', 'Der Link wird nur jetzt angezeigt. Du kannst jederzeit einen neuen erstellen.'], 'acc.help.share': ['With this link you can choose a new password for our family archive:', 'Mit diesem Link kannst du ein neues Passwort für unser Familienarchiv wählen:'],
   /* members */
   'acc.mem': ['Family members', 'Familienmitglieder'], 'acc.mem.sub': ['Who can see and edit this archive', 'Wer dieses Archiv sehen und bearbeiten kann'], 'acc.mem.sub.creator': ['Invite people and decide who can edit', 'Leute einladen und bestimmen, wer bearbeiten kann'],
   'acc.you': ['{name} (you)', '{name} (du)'], 'acc.loading': ['Loading', 'Wird geladen'],
@@ -122,7 +123,7 @@ FA.icon = name => { const s = coreIcon(name); if (paths[name]) s.querySelector('
 
 /* ---------- forms. A form keeps its values and errors in `f`, so a redraw (another language) loses nothing ---------- */
 const newForm = (v = {}) => ({v, err: {}, busy: false});
-const KNOWN = ['offline', 'slow_down', 'signed_out', 'not_found', 'forbidden', 'bad_origin', 'invalid', 'weak_password', 'email_taken', 'signups_closed', 'wrong_login', 'wrong_password', 'still_creator', 'no_mail', 'expired'];
+const KNOWN = ['offline', 'slow_down', 'signed_out', 'not_found', 'forbidden', 'bad_origin', 'invalid', 'weak_password', 'email_taken', 'signups_closed', 'wrong_login', 'wrong_password', 'still_creator', 'still_owner', 'no_account', 'expired'];
 const say = e => { const c = e?.code || e?.message, f = e?.data?.field; if (!KNOWN.includes(c)) console.error(e);
   return c === 'invalid' && ['name', 'email', 'note'].includes(f) ? t('acc.e.invalid.' + f) : c === 'invalid' && f === 'password' ? t('acc.e.weak_password') : t('acc.e.' + (KNOWN.includes(c) ? c : 'unknown')); };
 const FIELD = {email_taken: 'email', weak_password: 'password', wrong_login: 'password', wrong_password: 'password'};
@@ -194,18 +195,12 @@ const reload = () => FA.loadMe(), inFamily = () => me() && FA.family && FA.route
 /* Leaving a page forgets what was typed there, passwords above all. */
 addEventListener('hashchange', () => { for (const k in pages) if (FA.route.page !== k) pages[k].s = pages[k].key = null; });
 
-/* Sign in, create an account, or ask for a new password; also used inside an invitation. s: {mode, f}. */
+/* Sign in, create an account, or read how to get a new password; also used inside an invitation. s: {mode, f}. */
 const authPanel = (p, {invite, done}) => {
   const s = p.s, f = s.f, turn = mode => { s.focus = null; f.err = {}; p.redraw({mode}); p.node?.querySelector('.acc-paper input,.acc-paper h3')?.focus(); };
   const email = () => field(f, 'email', t('acc.email'), {type: 'email', inputMode: 'email', autocomplete: s.mode === 'up' ? 'email' : 'username', autocapitalize: 'none'});
   const back = el('button.acc-link', {type: 'button', onclick: () => turn('in')}, t('acc.back'));
-  if (s.mode === 'forgot') {
-    const note = invite ? para(t('acc.forgot.invite')) : null;
-    if (!config().mail) return [el('h3', {tabIndex: -1}, t('acc.forgot')), para(t('acc.forgot.nomail')), note, back];
-    if (s.sent) return [el('h3', {tabIndex: -1}, t('acc.forgot.sent.title')), para(t('acc.forgot.sent', {email: s.sent})), note, back];
-    return [el('h3', {tabIndex: -1}, t('acc.forgot.title')), para(t('acc.forgot.text')),
-      makeForm(f, [email()], {button: t('acc.forgot.send'), check: v => only({email: wrong.email(v.email)}), submit: async v => { await FA.api('POST', '/api/forgot', {email: v.email.trim(), lang: FA.lang}); p.redraw({sent: v.email.trim()}); p.node.querySelector('h3')?.focus(); }}), back];
-  }
+  if (s.mode === 'forgot') return [el('h3', {tabIndex: -1}, t('acc.forgot')), para(t('acc.forgot.text')), invite ? para(t('acc.forgot.invite')) : null, back];
   const tab = (mode, label) => el('button', {type: 'button', 'aria-pressed': String(s.mode === mode), onclick: () => s.mode !== mode && turn(mode)}, label);
   const tabs = el('div.acc-tabs', {role: 'group', 'aria-label': t('acc.mode')}, tab('in', t('acc.signin')), tab('up', t('acc.signup')));
   if (s.mode === 'up' && !invite && config().signups === 'invite') return [tabs, el('h3', {tabIndex: -1}, t('acc.closed.title')), para(t('acc.closed.text'))];
@@ -316,16 +311,24 @@ const members = () => {
 };
 const inviteSheet = (fam, reloadList) => formSheet({title: t('acc.invite'), f: newForm({role: 'viewer'}), label: t('acc.invite.make'), nodes: f => [roleChoice(f), field(f, 'note', t('acc.invite.note'), {hint: t('acc.invite.note.hint'), maxLength: 80, autocomplete: 'off'})],
   submit: v => FA.api('POST', `/api/families/${fam.id}/invites`, {role: v.role, note: (v.note || '').trim()}), after: r => { linkSheet(fam, r); reloadList(); }});
-const linkSheet = (fam, r) => {
-  const url = location.origin + location.pathname + '#invite-' + r.token, input = el('input', {readOnly: true, value: url, 'aria-label': t('acc.link'), onfocus: () => input.select()});
+const linkSheet = (fam, r) => showLink({url: pageAt('invite-' + r.token), name: fam.name, title: t('acc.link.title'), label: t('acc.link'), text: t('acc.link.text', {date: date(r.expires)}), now: t('acc.link.now'), share: t('acc.share.text', {family: fam.name})});
+const pageAt = hash => location.origin + location.pathname + '#' + hash;
+/* A link that is shown once, to copy or share */
+const showLink = ({url, name, title, label, text, now, share: message}) => {
+  const input = el('input', {readOnly: true, value: url, 'aria-label': label, onfocus: () => input.select()});
   const status = el('p.acc-text', {role: 'status'});
   const copy = async () => { let ok = false; try { await navigator.clipboard.writeText(url); ok = true; } catch { input.focus(); input.select(); input.setSelectionRange(0, url.length); try { ok = document.execCommand('copy'); } catch {} }
     status.textContent = t(ok ? 'acc.copied' : 'acc.copy.fail'); };
-  const share = navigator.share && el('button.btn', {type: 'button', onclick: () => navigator.share({title: fam.name, text: t('acc.share.text', {family: fam.name}), url}).catch(() => {})}, FA.icon('acc-share'), t('acc.share'));
-  const d = FA.sheet({title: t('acc.link.title'), body: el('div', {}, para(t('acc.link.text', {date: date(r.expires)})), el('div.acc-linkbox', {}, input, el('div', {}, el('button.btn.main', {type: 'button', onclick: copy}, FA.icon('acc-copy'), t('acc.copy')), share || null)), status, para(t('acc.link.now'))),
+  const share = navigator.share && el('button.btn', {type: 'button', onclick: () => navigator.share({title: name, text: message, url}).catch(() => {})}, FA.icon('acc-share'), t('acc.share'));
+  const d = FA.sheet({title, body: el('div', {}, para(text), el('div.acc-linkbox', {}, input, el('div', {}, el('button.btn.main', {type: 'button', onclick: copy}, FA.icon('acc-copy'), t('acc.copy')), share || null)), status, para(now)),
     foot: [el('button.btn', {type: 'button', onclick: () => d.close()}, t('acc.done'))]});
   d.dataset.form = '1'; d.querySelector('.acc-linkbox button').focus();
 };
+const helpSignIn = () => formSheet({title: t('acc.help'), label: t('acc.invite.make'), nodes: f => [para(t('acc.help.text')), field(f, 'email', t('acc.email'), {type: 'email', inputMode: 'email', autocomplete: 'off', autocapitalize: 'none'})],
+  check: v => only({email: wrong.email(v.email)}),
+  submit: async v => { const email = v.email.trim(); try { return {email, ...await FA.api('POST', '/reset-links', {email})}; } catch (e) { throw e.code === 'not_found' ? Object.assign(e, {code: 'no_account', at: 'email'}) : e; } },
+  after: r => showLink({url: pageAt('reset-' + r.token), name: t('archive.default'), title: t('acc.link.title'), label: t('acc.help.link'), now: t('acc.help.now'), share: t('acc.help.share'),
+    text: t('acc.help.link.text', {email: r.email, time: new Date(r.expires).toLocaleTimeString(FA.lang === 'de' ? 'de-DE' : 'en-GB', {hour: '2-digit', minute: '2-digit'})})})});
 const handover = (fam, others, sheet) => formSheet({title: t('acc.hand'), label: t('acc.hand.do'), nodes: f => [para(t('acc.hand.text')),
   el('div.field.acc-field', {}, el('label', {htmlFor: 'acc-to'}, t('acc.hand.to')), el('select', {id: 'acc-to', name: 'userId', onchange: e => { f.v.userId = e.target.value; }}, el('option', {value: ''}, t('acc.hand.pick')), others.map(m => el('option', {value: m.id}, m.name))), errorLine('userId')),
   field(f, 'password', t('acc.password.confirm'), {type: 'password', autocomplete: 'current-password'})],
@@ -365,5 +368,6 @@ FA.menuItems.push(
   () => inFamily() && {icon: 'people', order: 20, label: t('acc.mem'), sub: t(FA.isCreator() ? 'acc.mem.sub.creator' : 'acc.mem.sub'), run: members},
   () => inFamily() && {icon: 'acc-switch', order: 70, label: t('acc.switch'), sub: t('acc.switch.sub'), run: () => FA.go('families')},
   () => me() && {icon: 'person', order: 80, label: me().name, sub: t('acc.me.sub'), run: account},
+  () => me()?.owner && {icon: 'acc-key', order: 85, label: t('acc.help'), sub: t('acc.help.sub'), run: helpSignIn},
   () => inFamily() && FA.isCreator() && {icon: 'trash', order: 95, danger: true, label: t('acc.delfam'), sub: t('acc.delfam.sub'), run: deleteFamily});
 })();

@@ -1,7 +1,7 @@
 {
   "name": "Family archive",
   "short_name": "Family",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#1d364c",
   "theme_color": "#1d364c",

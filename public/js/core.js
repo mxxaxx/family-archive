@@ -29,9 +29,10 @@ FA.strings({
   'n.people.one': ['1 person', '1 Person'], 'n.people.many': ['{n} people', '{n} Personen'], 'n.files.one': ['1 file', '1 Datei'], 'n.files.many': ['{n} files', '{n} Dateien'],
   'cleared': ['The archive is empty now', 'Das Archiv ist jetzt leer'], 'renamed': ['Name changed', 'Name geändert'],
   'used': ['Files in this archive: {size}', 'Dateien in diesem Archiv: {size}'],
+  'space': ['Space used on this site, by all families: {used} of {max}', 'Belegter Speicher dieser Seite, alle Familien zusammen: {used} von {max}'],
   'err.offline': ['Not saved: there is no connection to the archive. Check your internet connection and try again.', 'Nicht gespeichert: Es gibt keine Verbindung zum Archiv. Prüfe deine Internetverbindung und versuch es noch einmal.'],
   'err.too_large': ['Not saved: the file is too large. Files can be up to {max}.', 'Nicht gespeichert: Die Datei ist zu groß. Erlaubt sind höchstens {max}.'],
-  'err.quota': ['Not saved: the space for this family is used up. Delete large videos you no longer need.', 'Nicht gespeichert: Der Speicherplatz dieser Familie ist voll. Lösche große Videos, die du nicht mehr brauchst.'],
+  'err.quota': ['Not saved: the storage space of this site is full. Delete large videos and photos you no longer need. The space is free again about an hour later.', 'Nicht gespeichert: Der Speicherplatz dieser Seite ist voll. Lösche große Videos und Fotos, die du nicht mehr brauchst. Etwa eine Stunde später ist der Platz wieder frei.'],
   'err.forbidden': ['Not saved: you are no longer allowed to change this archive. Ask the person who created the family.', 'Nicht gespeichert: Du darfst dieses Archiv nicht mehr ändern. Frag die Person, die die Familie angelegt hat.'],
   'err.changed': ['Not saved: someone else changed this at the same time. Look at it again and repeat your change.', 'Nicht gespeichert: Jemand anderes hat das gerade geändert. Sieh es dir noch einmal an und wiederhole deine Änderung.'],
   'err.not_found': ['You no longer have access to this family.', 'Du hast keinen Zugriff mehr auf diese Familie.'],
@@ -58,7 +59,7 @@ FA.strings({
               name: file name, type: MIME, size: bytes, added: ISO time,
               thumb: true if there is a preview file under id+'-thumb', ratio: width / height, if known}}
  }
- The server keeps the state and the files (docs/architecture.md). It refuses unknown fields and links to missing records. */
+ The server keeps the state, Supabase Storage the files (docs/architecture.md). It refuses unknown fields and links to missing records. */
 const empty = () => ({version: 1, name: '', people: {}, families: {}, items: {}});
 FA.state = empty();
 const copy = o => JSON.parse(JSON.stringify(o)), same = (a, b) => JSON.stringify(a) === JSON.stringify(b), PARTS = ['people', 'families', 'items'];
@@ -89,20 +90,25 @@ FA.itemsOf = (personId, kind) => list(FA.state.items).filter(i => (!personId || 
 
 /* ---------- server ---------- */
 const fail = (code, status = 0, data = null) => Object.assign(new Error(code), {code, status, data});
+/* The session: a random token, sent with every request and shared by all tabs. */
+const TOKEN = 'family-archive-token', LINKS = 'family-archive-links'; let memory = '';
+const token = () => { try { return localStorage.getItem(TOKEN) || memory; } catch { return memory; } };
+function setToken(v) { memory = v; forgetLinks(); try { v ? localStorage.setItem(TOKEN, v) : localStorage.removeItem(TOKEN); } catch {} }
 /* FA.api('POST', '/families', {name}) resolves to the answer (null if there is none) and throws an Error with .code, .status and .data. */
 FA.api = async (method, path, body) => {
-  path = path.replace(/^\/api(?=\/)/, ''); let r, data = null;
+  path = path.replace(/^\/api(?=\/)/, ''); const mine = token(); let r, data = null;
   try {
-    r = await fetch('/api' + path, {method, cache: 'no-store', signal: AbortSignal.timeout?.(60000), ...(method === 'GET' ? {} : {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body ?? {})})});
+    r = await fetch(FA_CONFIG.api + path, {method, cache: 'no-store', signal: AbortSignal.timeout?.(60000), headers: {...(mine ? {Authorization: 'Bearer ' + mine} : {}), ...(method === 'GET' ? {} : {'Content-Type': 'application/json'})}, ...(method === 'GET' ? {} : {body: JSON.stringify(body ?? {})})});
     if (r.status !== 204) data = JSON.parse(await r.text() || 'null');
   } catch (e) { if (!r || !(e instanceof SyntaxError)) throw fail('offline'); if (r.ok) throw fail('server', r.status); }
-  if (r.ok) return data;
-  if (data?.error === 'signed_out') signedOut();
+  if (r.ok) { if (data?.token && /^\/(signup|login|reset|me\/password)$/.test(path)) setToken(data.token); else if (path === '/logout' || (method === 'DELETE' && path === '/me')) setToken(''); return data; }
+  /* Another tab may have signed in again or changed the password meanwhile */
+  if (data?.error === 'signed_out') { if (token() && token() !== mine) return FA.api(method, path, body); setToken(''); signedOut(); }
   throw fail(data?.error || 'server', r.status, data);
 };
 const nobody = () => ({user: null, families: [], config: FA.me?.config ?? {}});
 FA.me = nobody(); FA.family = null;
-FA.loadMe = async () => FA.me = await FA.api('GET', '/me');
+FA.loadMe = async () => { const mine = token(); FA.me = await FA.api('GET', '/me'); if (!FA.me.user && mine === token()) setToken(''); return FA.me; };
 FA.canEdit = () => ['editor', 'creator'].includes(FA.family?.role); FA.isCreator = () => FA.family?.role === 'creator';
 function signedOut() { if (!FA.me.user && !FA.family) return; FA.me = nobody(); FA.closeFamily(); FA.signedOut?.(); applyRoute(); }
 /* What to tell the person about an error of FA.change or FA.api. */
@@ -127,7 +133,7 @@ FA.openFamily = async id => {
   catch (e) { if (FA.family !== fam) return false; opening = false; FA.closeFamily(); console.warn(e);
     if (e.code === 'not_found') { forget(id); FA.toast(FA.errorText(e)); } else FA.toast(FA.t('err.load')); FA.go('families'); return false; }
   opening = false; try { localStorage.setItem(LAST, id); } catch {}
-  clearInterval(timer); timer = setInterval(() => poll(), 10000); connection(true);
+  clearInterval(timer); timer = setInterval(() => poll(), 30000); connection(true);
   const h = location.hash.slice(1); if (h === 'media' || (h.startsWith('person-') && FA.person(h.slice(7)))) applyRoute(); else FA.go('tree'); return true;
 };
 let opening = false;
@@ -138,7 +144,7 @@ const forget = id => { try { if (localStorage.getItem(LAST) === id) localStorage
 FA.home = async () => { let last; try { last = localStorage.getItem(LAST); } catch {}
   const all = FA.me.families, f = all.find(f => f.id === last) || (all.length === 1 && all[0]); if (f) return FA.openFamily(f.id); FA.go(FA.me.user ? 'families' : 'welcome'); };
 /* Removed from the family, or the family is gone */
-async function lostAccess(fam) { if (FA.family !== fam) return; forget(fam.id); FA.closeFamily(); await FA.loadMe().catch(() => {}); FA.go('families'); FA.toast(FA.t('err.not_found')); }
+async function lostAccess(fam) { if (FA.family !== fam) return; forget(fam.id); forgetLinks(); FA.closeFamily(); await FA.loadMe().catch(() => {}); FA.go('families'); FA.toast(FA.t('err.not_found')); }
 const connection = ok => { document.getElementById('offline').hidden = ok; };
 /* Looks for changes made by others. Runs in the same queue as changes, so never in the middle of one. */
 function poll(quiet) {
@@ -152,23 +158,25 @@ for (const type of ['focus', 'online', 'visibilitychange']) (type === 'visibilit
 /* ---------- uploads ---------- */
 const uploads = new Set(); let saving = 0;
 addEventListener('beforeunload', e => { if (uploads.size || saving) { e.preventDefault(); e.returnValue = ''; } });
+/* Straight to Supabase Storage, at an address that is valid for this one file */
 const put = (url, blob, onsent, signal) => new Promise((ok, no) => {
   const x = new XMLHttpRequest(), stop = () => x.abort(), done = fn => { uploads.delete(x); signal?.removeEventListener('abort', stop); fn(); };
-  x.open('PUT', url); x.setRequestHeader('Content-Type', blob.type || 'application/octet-stream'); x.upload.onprogress = e => onsent(e.loaded);
-  x.onload = () => done(() => { let data = null; try { data = JSON.parse(x.responseText); } catch {}
-    if (x.status < 300 || data?.error === 'exists') return ok(); if (data?.error === 'signed_out') signedOut();
-    no(fail(data?.error || (x.status === 413 ? 'too_large' : 'server'), x.status, data)); });
+  x.open('PUT', url); x.setRequestHeader('Content-Type', blob.type || 'application/octet-stream'); x.setRequestHeader('Cache-Control', 'max-age=31536000'); x.upload.onprogress = e => onsent(e.loaded);
+  x.onload = () => done(() => { let data = null; try { data = JSON.parse(x.responseText); } catch {} const code = Number(data?.statusCode) || x.status;
+    x.status < 300 || code === 409 ? ok() : no(fail(code === 413 ? 'too_large' : 'server', code, data)); }); /* 409: it is there already */
   x.onerror = () => done(() => no(fail('offline'))); x.onabort = () => done(() => no(fail(signal?.aborted ? 'stopped' : 'closed')));
   signal?.addEventListener('abort', stop); uploads.add(x); x.send(blob);
 });
 /* One file after the other. onprogress(share from 0 to 1, number of the file, number of files) */
 async function send(fam, files, onprogress, signal) {
-  const all = Object.entries(files), total = all.reduce((n, [, b]) => n + b.size, 0) || 1; let sent = 0;
+  const all = Object.entries(files), total = all.reduce((n, [, b]) => n + b.size, 0) || 1; let sent = 0, urls = {};
+  if (FA.me.config.maxFile && all.some(([, b]) => b.size > FA.me.config.maxFile)) throw fail('too_large');
   for (const [n, [id, blob]] of all.entries()) {
-    if (signal?.aborted) throw fail('stopped'); if (FA.family !== fam) throw fail('closed');
-    if (FA.me.config.maxFile && blob.size > FA.me.config.maxFile) throw fail('too_large');
+    const check = () => { if (signal?.aborted) throw fail('stopped'); if (FA.family !== fam) throw fail('closed'); }; check();
+    /* Addresses for the next few files. They last two hours. */
+    if (n % 20 === 0) { ({urls} = await FA.api('POST', base(fam) + '/uploads', {files: all.slice(n, n + 20).map(([id, b]) => ({id, size: b.size, type: b.type}))})); check(); }
     const step = m => onprogress?.(Math.min(1, (sent + m) / total), n, all.length); step(0);
-    await put(`/api${base(fam)}/files/${id}`, blob, step, signal); sent += blob.size;
+    if (urls[id]) await put(urls[id], blob, step, signal); sent += blob.size;
   }
 }
 
@@ -252,15 +260,38 @@ FA.change = async (fn, {files = {}, undo, onprogress, signal} = {}) => {
 };
 
 /* ---------- files ---------- */
-/* Resolves to the address of an item's file, or of its preview if there is one. The browser keeps it and streams videos. */
-FA.url = async (item, thumb) => FA.family ? `/api${base(FA.family)}/files/${item.id}${thumb && item.thumb ? '-thumb' : ''}` : '';
+/* Signed addresses, valid for some hours. Many are asked for at once. They are kept while the tab is open, reloading included,
+   because the browser finds a picture in its cache only under the same address. */
+const links = new Map(); let asked = null;
+try { for (const [k, v] of JSON.parse(sessionStorage.getItem(LINKS) || '[]')) links.set(k, v); } catch {}
+function forgetLinks() { links.clear(); try { sessionStorage.removeItem(LINKS); } catch {} }
+async function askLinks(fam, ids) {
+  for (let i = 0; i < ids.length; i += 200) { const {urls, seconds} = await FA.api('POST', base(fam) + '/urls', {ids: ids.slice(i, i + 200)}), until = Date.now() + Math.max(0, seconds - 1800) * 1000;
+    if (FA.family === fam) for (const id in urls) links.set(fam.id + '/' + id, {url: urls[id], until}); }
+  try { const now = Date.now(); sessionStorage.setItem(LINKS, JSON.stringify([...links].filter(([, v]) => v.until > now))); } catch {}
+}
+/* '' if there is no such file. Throws if the server cannot be asked. fresh: the known address did not work. */
+async function link(item, thumb, fresh) {
+  const fam = FA.family, id = item.id + (thumb && item.thumb ? '-thumb' : ''), key = fam?.id + '/' + id; if (!fam) return '';
+  if (fresh) links.delete(key); const known = links.get(key); if (known?.until > Date.now()) return known.url;
+  if (asked?.fam !== fam) { const ask = asked = {fam, ids: new Set()}; ask.done = new Promise(ok => setTimeout(ok, 10)).then(() => { if (asked === ask) asked = null; return askLinks(fam, [...ask.ids]); }); }
+  asked.ids.add(id); await asked.done; return links.get(key)?.url ?? '';
+}
+/* Resolves to the address of an item's file, or of its preview if there is one; '' if there is none. */
+FA.url = (item, thumb, fresh) => link(item, thumb, fresh).catch(e => { console.warn(e); return ''; });
+/* Shows the file in an <img>, <video> or <audio>. If it does not load, tries once more with a new address, then calls onfail. */
+FA.show = (node, item, thumb, onfail) => {
+  let tries = 0; const go = async fresh => { const u = await FA.url(item, thumb, fresh), at = node.currentTime; if (!u) return onfail?.(); node.src = u; if (at) node.currentTime = at; };
+  node.addEventListener('error', () => { if (tries++) onfail?.(); else go(true); }); go();
+};
 /* The contents as a Blob, or null if the file is missing. max: only so many bytes from the beginning. */
 FA.file = async (item, thumb, max) => {
-  const r = await fetch(await FA.url(item, thumb), max && item.size > max ? {headers: {Range: `bytes=0-${max - 1}`}} : {});
-  if (r.status === 404) return null; if (!r.ok) throw fail('server', r.status);
+  const get = async fresh => { const u = await link(item, thumb, fresh); if (!u) return null;
+    return fetch(u, max && item.size > max ? {headers: {Range: `bytes=0-${max - 1}`}} : {}).catch(() => fetch(u, {cache: 'reload'})); }; /* some caches keep a copy that only an <img> may use */
+  let r = await get(); if (r && !r.ok) r = await get(true); if (!r) return null; if (!r.ok) throw fail('server', r.status);
   const b = await r.blob(); return b.slice(0, b.size, thumb && item.thumb ? 'image/jpeg' : item.type || b.type);
 };
-FA.hasFile = async item => { const r = await fetch(await FA.url(item), {method: 'HEAD'}); if (!r.ok && r.status !== 404) throw fail('server', r.status); return r.ok; };
+FA.hasFile = async item => !!await link(item, false, true);
 FA.size = n => { const u = ['B', 'KB', 'MB', 'GB']; let i = 0; while (n >= 1000 && i < 3) { n /= 1000; i++; }
   return new Intl.NumberFormat(FA.lang, {maximumFractionDigits: n < 10 && i > 1 ? 1 : 0}).format(n) + ' ' + u[i]; };
 
@@ -286,7 +317,7 @@ FA.icon = name => { const s = document.createElementNS('http://www.w3.org/2000/s
 FA.portrait = p => {
   const box = FA.el('span.portrait', {'aria-hidden': 'true'}), item = FA.state.items[p.portrait];
   const initials = () => box.replaceChildren(FA.el('b', {}, ([...FA.tx(p.first)][0] || '') + ([...FA.tx(p.last)][0] || '') || '?'));
-  if (item) FA.url(item, true).then(u => { if (!u) return initials(); const img = FA.el('img', {alt: '', draggable: false}); img.onerror = initials; img.src = u; box.replaceChildren(img); }); else initials();
+  if (item) { const img = FA.el('img', {alt: '', draggable: false}); box.append(img); FA.show(img, item, true, initials); } else initials();
   return box;
 };
 
@@ -398,7 +429,9 @@ function clear() {
 }
 document.getElementById('menu-button').addEventListener('click', () => {
   const used = list(FA.state.items).reduce((n, i) => n + (i.size || 0), 0);
-  FA.actions(FA.t('menu'), menu(), inArchive() ? FA.el('p', {style: 'color:var(--ink-soft);margin-top:14px'}, FA.t('used', {size: FA.size(used)})) : null);
+  const note = inArchive() && FA.el('p', {style: 'color:var(--ink-soft);margin-top:14px'}, FA.t('used', {size: FA.size(used)}));
+  FA.actions(FA.t('menu'), menu(), note);
+  if (note && FA.isCreator()) FA.api('GET', '/space').then(s => note.append(FA.el('br'), FA.t('space', {used: FA.size(s.used), max: FA.size(s.max)}))).catch(e => console.warn(e));
 });
 
 /* ---------- start ---------- */

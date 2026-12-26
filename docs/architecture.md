@@ -1,11 +1,11 @@
 # Architecture and API
 
-One Node.js process serves the web page and the API. Data is one SQLite file plus one folder of uploads, both under `DATA_DIR`.
-Backing up or moving the site means copying that folder. No cloud service is required, so it runs on any host with a persistent disk.
+The page is static and lives on GitHub Pages. Everything else is one free Supabase project: one Edge Function (the API), its Postgres database, and one private Storage bucket for the files.
 
-- `server/`: Node 22.13+ (ES modules, built-in `node:sqlite` and `node:http`; the only npm dependency is `nodemailer`, loaded only if SMTP is set)
-- `public/`: the page. Plain HTML, CSS and classic scripts, no build step. Everything hangs off `window.FA`; start with `js/core.js`
-- `test/`: `node --test` API tests and Playwright browser tests
+- `public/`: the page. Plain HTML, CSS and classic scripts, no build step, only relative addresses, so it works below `/family-archive/`. Everything hangs off `window.FA`; start with `js/core.js`. `js/config.js` holds the address of the function
+- `supabase/functions/api/`: the function (Deno; the only package is `postgres`). `index.ts` starts it, `app.js` has the routing, `state.js` the rules for the tree. Deploy with `verify_jwt` off, since it has its own sessions
+- `supabase/migrations/`: the schema `app` and the bucket `files`
+- `test/`: `npm test` (API) and `npm run test:browser` (Playwright). Both run the real function under Deno with a temporary Postgres and a stand-in for Storage (`test/stack.js`). `npm start` runs the same thing to try out the page. Needs Postgres 16 (`PG_BIN`)
 
 ## Roles
 | | viewer | editor | creator |
@@ -16,44 +16,55 @@ Backing up or moving the site means copying that folder. No cloud service is req
 
 Each family has exactly one creator. A person can belong to several families with a different role in each. The server decides on every request; hiding buttons in the page is only a convenience.
 
-## Settings (environment)
-`PORT` (3000), `HOST` (0.0.0.0), `DATA_DIR` (./data), `PUBLIC_URL` (e.g. https://archive.example.org; when https, cookies are Secure and named `__Host-session`, otherwise `session`; it is also the allowed Origin and base of links. If unset, the request's own Host is used for the Origin check and links are relative to the page),
-`TRUST_PROXY` (0; number of proxies in front: the client address is the nth from the right in X-Forwarded-For), `SIGNUPS` (`open` | `invite`: with `invite`, only the very first account and people with an invitation can sign up), `MAX_FILE_MB` (2000), `FAMILY_QUOTA_MB` (20000), `SMTP_URL` (needs `PUBLIC_URL`, or mail stays off: a link built from the request's Host could be forged), `MAIL_FROM`.
+The owner of the site is the very first account. That is separate from the roles above: the owner sees no family without being a member, but can create a link with which someone chooses a new password.
+
+## Settings
+Supabase sets `SUPABASE_DB_URL`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_SECRET_KEYS` itself. Optional: `ALLOWED_ORIGINS` (comma separated; default `https://mxxaxx.github.io`), `SIGNUPS` (`invite`, the default: only the very first account and people with an invitation can sign up; or `open`), `DEV=1` (also allows pages on localhost). Limits are in `config.js`.
+
+Free plan: 50 MB per file, 1 GB of files (the function stops at 950 MB for all families together), 500 MB database, 500 000 function calls and 5 GB of traffic a month. An unused project is paused after a week, hence a daily call of `/health`.
 
 ## API
-JSON in and out, under `/api`. Errors: `{error: 'code', ...}` with the status. Changing requests need `Content-Type: application/json` (file uploads excepted) and a same-origin `Origin` / `Sec-Fetch-Site`, else 403 `bad_origin`.
+Below `https://<project>.supabase.co/functions/v1/api`. JSON in and out. Signed-in requests carry `Authorization: Bearer <token>`. There are no cookies. Errors: `{error: 'code', ...}` with the status. Changing requests need `Content-Type: application/json` and, if they come from a browser, an allowed `Origin`, else 403 `bad_origin`.
 A family the caller does not belong to is always 404 `not_found`; a role that is too low is 403 `forbidden`. No session: 401 `signed_out`. Bad input: 400 `invalid` with `field`. Too many tries: 429 `slow_down` with `Retry-After`.
 
-`user` = `{id, email, name}`. `family` = `{id, name, role, members: count, people: count}`.
+`user` = `{id, email, name, owner?: true}`. `family` = `{id, name, role, members: count, people: count}`.
 
 | Method, path | Body → answer |
 |---|---|
-| GET /api/me | → `{user, families: [family], config}`; signed out: `{user: null, families: [], config}` with 200. `config` = `{signups: 'open'\|'invite', mail: bool, maxFile: bytes}`. (`signups` is `open` while no account exists) |
-| POST /api/signup | `{name, email, password, invite?}` → 201 `{user}` + cookie. 409 `email_taken`; 403 `signups_closed`; 400 `weak_password` (min 10 characters, max 200, not in a short list of common ones, not the email). `invite` only permits sign-up; it is accepted separately |
-| POST /api/login | `{email, password}` → `{user}` + cookie; 401 `wrong_login` (same answer and timing for unknown emails) |
-| POST /api/logout | → `{}` |
-| PATCH /api/me | `{name?}` → `{user}` |
-| POST /api/me/password | `{current, password}` → `{}` + new cookie; ends all other sessions. 403 `wrong_password` |
-| POST /api/me/logout-others | → `{}` |
-| DELETE /api/me | `{password}` → `{}`. 409 `still_creator` with `families: [names]` if the person is a creator |
-| POST /api/forgot | `{email, lang}` → `{}` always (mails a link `/#reset-<token>` valid 1 hour); 501 `no_mail` without SMTP |
-| POST /api/reset | `{token, password}` → `{user}` + cookie; ends all old sessions. 410 `expired` |
-| POST /api/families | `{name}` → 201 `{family}`; the caller becomes creator |
-| PATCH /api/families/:id | `{name}` → `{family}` (creator) |
-| DELETE /api/families/:id | `{name}` must equal the family's name → `{}` (creator); removes files |
-| GET /api/families/:id/state?since=REV | → `{rev, role, state}`; 204 if `since` equals the current rev AND `role` query parameter (if given) equals the current role. `state` as below |
-| POST /api/families/:id/changes | `{base: rev, put: {people: {id: rec}, families: {}, items: {}}, del: {people: [ids], families: [], items: []}}` → `{rev}` (editor+). 409 `conflict` `{rev}` if `base` is not current. The resulting whole state must be valid or 400 `invalid`, and at most 50 000 records and 40 MB of text per family, or 413 `quota`. All or nothing |
-| PUT /api/families/:id/files/:fileId | raw bytes, `Content-Type` = file's type, Content-Length required → 201 `{size}` (editor+). `fileId` = item id, or item id + `-thumb`. Streamed to a temp file, then renamed. 413 `too_large` / `quota` ; 409 `exists` if already there. Files not referenced by any item are swept 7 days after upload or removal, so Undo works (after 1 hour already if the family's quota is full) |
-| GET, HEAD /api/families/:id/files/:fileId | the bytes; supports Range, ETag; `Cache-Control: private, max-age=31536000, immutable`; safe headers (see security) (`?download=NAME` → attachment) |
-| GET /api/families/:id/members | → `{members: [{id, name, email, role, joined}], invites: [{id, role, note, created, expires, by}]}`. `email` and `invites` only for the creator (else email omitted and invites `[]`) |
-| PATCH /api/families/:id/members/:userId | `{role: 'editor'\|'viewer'}` → `{}` (creator; not on self) |
-| DELETE /api/families/:id/members/:userId | → `{}`; creator removes others; anyone but the creator may remove themself (leave). Creator on self: 409 `still_creator` |
-| POST /api/families/:id/handover | `{userId, password}` → `{}`; that member becomes creator, the caller becomes editor. 403 `wrong_password` |
-| POST /api/families/:id/invites | `{role: 'editor'\|'viewer', note?}` → 201 `{id, token, expires}`; single use, valid 14 days; the token is shown only once (hash stored). Link: `<origin>/#invite-<token>` |
-| DELETE /api/families/:id/invites/:inviteId | → `{}` |
-| POST /api/invites/look | `{token}` → `{family: name, by: creator's name, role, member: bool, familyId only if member}`; 410 `expired` (used, revoked, unknown or expired). Works signed out |
-| POST /api/invites/accept | `{token}` → `{family}`; 410 `expired`; already a member: returns the family, keeps the role and does not use up the invitation |
-| GET /healthz | → `ok` |
+| GET /me | → `{user, families: [family], config}`; signed out: `{user: null, families: [], config}` with 200. `config` = `{signups: 'open'\|'invite', maxFile: bytes, quota: bytes}`. (`signups` is `open` while no account exists) |
+| POST /signup | `{name, email, password, invite?}` → 201 `{user, token}`. 409 `email_taken`; 403 `signups_closed`; 400 `weak_password` (min 10 characters, max 200, not in a short list of common ones, not the email). `invite` only permits sign-up; it is accepted separately |
+| POST /login | `{email, password}` → `{user, token}`; 401 `wrong_login` (same answer and timing for unknown emails) |
+| POST /logout | → `{}` |
+| PATCH /me | `{name?}` → `{user}` |
+| POST /me/password | `{current, password}` → `{token}`; ends all other sessions. 403 `wrong_password` |
+| POST /me/logout-others | → `{}` |
+| DELETE /me | `{password}` → `{}`. 409 `still_creator` with `families: [names]` if the person is a creator; 409 `still_owner` if the owner of the site is not the last account |
+| POST /reset-links | `{email}` → 201 `{token, expires}` (owner of the site only); 404 without such an account. Link: `<page>#reset-<token>`, valid 1 hour; a new one replaces the old |
+| POST /reset | `{token, password}` → `{user, token}`; ends all old sessions. 410 `expired` |
+| POST /families | `{name}` → 201 `{family}`; the caller becomes creator |
+| PATCH /families/:id | `{name}` → `{family}` (creator) |
+| DELETE /families/:id | `{name}` must equal the family's name → `{}` (creator); removes files |
+| GET /families/:id/state?since=REV | → `{rev, role, state}`; 204 if `since` equals the current rev AND `role` query parameter (if given) equals the current role. `state` as below |
+| POST /families/:id/changes | `{base: rev, put: {people: {id: rec}, families: {}, items: {}}, del: {people: [ids], families: [], items: []}}` → `{rev}` (editor+). 409 `conflict` `{rev}` if `base` is not current. The resulting whole state must be valid or 400 `invalid`, and at most 20 000 records and 10 MB of text per family, or 413 `quota`. All or nothing |
+| POST /families/:id/uploads | `{files: [{id, size, type}]}` (1 to 20) → `{urls: {id: address, or null if the file is already there}}` (editor+). `id` = item id, or item id + `-thumb`. 413 `too_large` / `quota` |
+| POST /families/:id/urls | `{ids}` (up to 200) → `{urls: {id: address}, seconds}`: addresses valid for 6 hours, only for files that exist (viewer+) |
+| GET /space | → `{used, max}` in bytes, all families together (creators only) |
+| GET /families/:id/members | → `{members: [{id, name, email, role, joined}], invites: [{id, role, note, created, expires, by}]}`. `email` and `invites` only for the creator (else email omitted and invites `[]`) |
+| PATCH /families/:id/members/:userId | `{role: 'editor'\|'viewer'}` → `{}` (creator; not on self) |
+| DELETE /families/:id/members/:userId | → `{}`; creator removes others; anyone but the creator may remove themself (leave). Creator on self: 409 `still_creator` |
+| POST /families/:id/handover | `{userId, password}` → `{}`; that member becomes creator, the caller becomes editor. 403 `wrong_password` |
+| POST /families/:id/invites | `{role: 'editor'\|'viewer', note?}` → 201 `{id, token, expires}`; single use, valid 14 days; the token is shown only once (hash stored). Link: `<page>#invite-<token>` |
+| DELETE /families/:id/invites/:inviteId | → `{}` |
+| POST /invites/look | `{token}` → `{family: name, by: creator's name, role, member: bool, familyId only if member}`; 410 `expired` (used, revoked, unknown or expired). Works signed out |
+| POST /invites/accept | `{token}` → `{family}`; 410 `expired`; already a member: returns the family, keeps the role and does not use up the invitation |
+| GET /health | → `{ok: true}` after one database query |
+
+### Files
+Bytes never pass through the function. The page asks for signed addresses and talks to Storage itself: `PUT` with the raw bytes, `Content-Type` and `Cache-Control`; reading with `GET` (Range works), `&download=NAME` to save a copy. Nothing can be overwritten.
+Objects are named `<family>/<file id>`. The page asks for many addresses at once and keeps them in sessionStorage, so that the browser's cache works.
+- An upload address is valid for 2 hours, a reading address for 6, even if the person is removed from the family meanwhile.
+- Storage enforces only 50 MB per file, not the announced size, so the quota can be exceeded by uploads that lie about it. The next request counts what is really there.
+- Files that no item refers to are deleted 7 days after upload or removal, so Undo works; after 1 hour if space is short. At most once an hour a request triggers this clean-up after its answer, along with expired sessions, links and limits, and files of deleted families.
 
 ### state
 ```
@@ -69,9 +80,11 @@ Server rules: every reference exists (portrait may point to a missing item only 
 `name` comes from the account family and is changed only with PATCH, which does not change `rev`.
 
 ## Security rules
-- Passwords: scrypt (N=2^17, r=8, p=1, 16-byte salt), async, at most 2 at a time and 100 waiting (then 429). Sessions, invitations and reset links: 32 random bytes, base64url, only their SHA-256 is stored. Sessions last 60 days, renewed on use; HttpOnly, SameSite=Lax, Path=/.
-- Membership is read from the database on every request, so removing someone works at once.
-- Login limits per address and per email+address; password checks (right or wrong) per address; sign-up, forgot, reset and invite look-up limited per address.
-- Page headers: CSP `default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`, nosniff, Referrer-Policy no-referrer, HSTS when https. Tokens in links sit after `#`, so they never reach server logs.
-- Uploaded files may be hostile: they are served with `Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'`, nosniff, `Cross-Origin-Resource-Policy: same-origin`; only raster images, svg, audio, video and pdf inline, everything else as `application/octet-stream` attachment.
+- Passwords: scrypt (N=2^15, r=8, p=3, 16-byte salt), one at a time per running copy of the function, a few waiting (then 429). Sessions, invitations and reset links: 32 random bytes, base64url, only their SHA-256 is stored. Sessions last 60 days, renewed on use.
+- The page keeps its token in localStorage, which every page at `mxxaxx.github.io` can read: publish nothing there that is not trusted.
+- Session and role are read from the database on every request, and again inside every transaction that changes a family, which holds the family's row. So removing someone works at once.
+- Limits are counted in Postgres, with hashed keys: login per address and per email+address; password checks (right or wrong) per address; sign-up, reset and invite look-up per address. How the address is found: `clientAddress` in `http.js`.
+- The schema `app` is not exposed by the REST API; the roles `anon` and `authenticated` have no rights in it, and row level security is on without policies. The bucket is private and has no policies either. The public key of the project therefore opens nothing.
+- GitHub Pages cannot send headers, so the CSP is a `<meta>` tag, and the page does not start inside a frame. Tokens in links sit after `#`, so they never reach a server log.
+- Uploaded files may be hostile: they come from another origin (`supabase.co`) and are shown only as picture, film, sound, plain text, or by the bundled pdf.js.
 - API answers are `Cache-Control: no-store`. Nothing about people or file names is logged.

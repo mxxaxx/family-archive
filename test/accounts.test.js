@@ -1,75 +1,78 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PASSWORD, start} from './helper.js';
+import {ORIGIN, PASSWORD, start, until} from './helper.js';
+
+const JSON_TYPE = {'content-type': 'application/json'};
 
 test('sign up, sign in, sign out', async t => {
-  const {client, person, app} = await start(t), a = client();
+  const {client, person, sql} = await start(t), a = client();
   let me = await a.ok('GET', '/me');
-  assert.deepEqual([me.user, me.families, me.config], [null, [], {signups: 'open', mail: false, maxFile: app.config.maxFile}]);
+  assert.deepEqual([me.user, me.families, me.config], [null, [], {signups: 'open', maxFile: 50e6, quota: 950e6}]);
   assert.equal(me.headers.get('cache-control'), 'no-store');
   await a.fails(401, 'signed_out', 'PATCH', '/me', {name: 'x'});
-  const res = await a.raw('POST', '/api/signup', {headers: {'content-type': 'application/json'}, body: JSON.stringify({name: ' Anna  Blum ', email: ' Anna@Example.org ', password: PASSWORD})});
-  assert.equal(res.status, 201);
-  assert.match(res.headers.get('set-cookie'), /^session=[\w-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=5184000$/);
-  const {user} = await res.json();
-  assert.deepEqual([user.name, user.email, Object.keys(user)], ['Anna Blum', 'anna@example.org', ['id', 'email', 'name']]);
+  const made = await a.ok('POST', '/signup', {name: ' Anna  Blum ', email: ' Anna@Example.org ', password: PASSWORD}), {user} = made;
+  assert.deepEqual([made.status, made.headers.get('set-cookie'), user], [201, null, {id: user.id, name: 'Anna Blum', email: 'anna@example.org', owner: true}]); assert.match(made.token, /^[\w-]{43}$/);
   assert.deepEqual((await a.ok('GET', '/me')).user, user);
   assert.equal((await a.ok('PATCH', '/me', {name: 'Änne'})).user.name, 'Änne');
-  const old = a.cookie; await a.ok('POST', '/logout');
-  a.cookie = old; assert.equal((await a.ok('GET', '/me')).user, null);
+  await a.ok('POST', '/logout'); assert.equal((await a.ok('GET', '/me')).user, null);
 
   const b = client(), signup = body => ['POST', '/signup', {name: 'B', email: 'b@example.org', password: PASSWORD, ...body}];
   await b.fails(409, 'email_taken', ...signup({email: 'ANNA@example.org'}));
   for (const password of ['short', 'Password123', 'aaaaaaaaaaaa', 'b@example.org', 'x'.repeat(201)]) await b.fails(400, 'weak_password', ...signup({password}));
-  for (const [field, value] of [['email', 'nope'], ['email', 'a@b\r\nBcc: c@d'], ['email', 5], ['name', ' '], ['name', 'x'.repeat(101)], ['password', null]]) assert.equal((await b.fails(400, 'invalid', ...signup({[field]: value}))).field, field);
+  for (const [field, value] of [['email', 'nope'], ['email', 'a@b\r\nBcc: c@d'], ['email', 5], ['name', ' '], ['name', 'x'.repeat(101)], ['name', 'a\0b'], ['password', null]]) assert.equal((await b.fails(400, 'invalid', ...signup({[field]: value}))).field, field);
   await b.fails(401, 'wrong_login', 'POST', '/login', {email: 'anna@example.org', password: 'wrong wrong wrong'});
   await b.fails(401, 'wrong_login', 'POST', '/login', {email: 'nobody@example.org', password: PASSWORD});
   assert.equal((await b.ok('POST', '/login', {email: 'ANNA@example.org', password: PASSWORD})).user.id, user.id);
-  await person('Berta');
+  assert.equal((await person('Berta')).user.owner, undefined);
+  const stored = JSON.stringify([await sql`SELECT * FROM app.users`, await sql`SELECT * FROM app.sessions`, await sql`SELECT * FROM app.limits`]);
+  for (const secret of [PASSWORD, b.token, '127.0.0.1']) assert.ok(!stored.includes(secret), secret);
 });
 
 test('sessions: renewal, expiry, ending the others, password change', async t => {
-  const {app, person, client} = await start(t), a = await person('Anna'), b = client(), login = password => ['POST', '/login', {email: a.email, password}];
-  assert.equal((await a.ok('GET', '/me')).headers.get('set-cookie'), null);
-  app.db.run('UPDATE sessions SET expires = ?', Date.now() + 5000);
-  assert.ok((await a.ok('GET', '/me')).headers.get('set-cookie'));
-  assert.ok(app.db.get('SELECT expires FROM sessions').expires > Date.now() + 59 * 864e5);
+  const {sql, sweep, person, client} = await start(t), a = await person('Anna'), b = client(), copy = client(), login = password => ['POST', '/login', {email: a.email, password}];
+  const days = async () => (await sql`SELECT extract(epoch FROM expires - now()) / 86400 AS d FROM app.sessions`)[0].d;
+  await sql`UPDATE app.sessions SET expires = now() + interval '5 seconds'`;
+  assert.ok((await a.ok('GET', '/me')).user); assert.ok(await days() > 59);
   await b.ok(...login(PASSWORD)); await a.ok('POST', '/me/logout-others');
   assert.equal((await b.ok('GET', '/me')).user, null);
   await b.ok(...login(PASSWORD));
   await a.fails(403, 'wrong_password', 'POST', '/me/password', {current: 'wrong wrong', password: 'another good one'});
   await a.fails(400, 'weak_password', 'POST', '/me/password', {current: PASSWORD, password: 'short'});
-  await a.ok('POST', '/me/password', {current: PASSWORD, password: 'another good one'});
-  assert.ok((await a.ok('GET', '/me')).user); assert.equal((await b.ok('GET', '/me')).user, null);
+  copy.token = a.token; await a.ok('POST', '/me/password', {current: PASSWORD, password: 'another good one'});
+  assert.notEqual(a.token, copy.token); assert.ok((await a.ok('GET', '/me')).user); for (const c of [b, copy]) assert.equal((await c.ok('GET', '/me')).user, null);
   await b.fails(401, 'wrong_login', ...login(PASSWORD)); await b.ok(...login('another good one'));
-  app.db.run('UPDATE sessions SET expires = 1');
+  await sql`UPDATE app.sessions SET expires = '2000-01-01'`;
   assert.equal((await a.ok('GET', '/me')).user, null);
-  await app.sweep(); assert.equal(app.db.get('SELECT count(*) AS n FROM sessions').n, 0);
-  assert.ok(!JSON.stringify(app.db.all('SELECT * FROM users')).includes(PASSWORD));
+  await sweep(); assert.equal((await sql`SELECT 1 FROM app.sessions`).length, 0);
 });
 
-test('requests from other sites are refused', async t => {
-  const {person, base} = await start(t), a = await person('Anna'), json = {'content-type': 'application/json'};
-  const post = async headers => (await fetch(base + '/api/families', {method: 'POST', body: '{"name":"X"}', headers: {cookie: a.cookie, ...headers}})).status;
-  assert.equal(await post({...json, origin: base}), 201);
-  assert.equal(await post({...json, 'sec-fetch-site': 'same-origin'}), 201);
-  for (const headers of [json, {...json, origin: 'https://evil.example'}, {...json, origin: 'null'}, {...json, origin: base, 'sec-fetch-site': 'cross-site'}, {...json, 'sec-fetch-site': 'same-site'}, {origin: base, 'content-type': 'text/plain'}]) assert.equal(await post(headers), 403, JSON.stringify(headers));
-  assert.equal((await fetch(base + '/api/families/x/files/y', {method: 'PUT', body: 'x', headers: {cookie: a.cookie}})).status, 403);
+test('only the page may ask from a browser', async t => {
+  const {person, api, sql} = await start(t), a = await person('Anna'), auth = {authorization: 'Bearer ' + a.token};
+  const post = headers => fetch(api + '/families', {method: 'POST', body: '{"name":"X"}', headers: {...auth, ...headers}});
+  let r = await post({...JSON_TYPE, origin: ORIGIN}); assert.deepEqual([r.status, r.headers.get('access-control-allow-origin'), r.headers.get('vary')], [201, ORIGIN, 'Origin']);
+  assert.equal((await post(JSON_TYPE)).status, 201, 'outside a browser there is no origin');
+  for (const headers of [{...JSON_TYPE, origin: 'https://evil.example'}, {...JSON_TYPE, origin: 'null'}, {...JSON_TYPE, origin: 'http://localhost:8080'}, {...JSON_TYPE, origin: ORIGIN + '.evil.example'}, {origin: ORIGIN, 'content-type': 'text/plain'}]) assert.equal((await post(headers)).status, 403, JSON.stringify(headers));
+  assert.equal((await sql`SELECT 1 FROM app.families`).length, 2);
+  const preflight = origin => fetch(api + '/me', {method: 'OPTIONS', headers: {origin, 'access-control-request-method': 'PATCH', 'access-control-request-headers': 'authorization,content-type'}});
+  r = await preflight(ORIGIN); assert.deepEqual([r.status, r.headers.get('access-control-allow-origin'), r.headers.get('access-control-allow-headers')], [204, ORIGIN, 'authorization, content-type']); assert.equal(r.headers.get('access-control-allow-credentials'), null);
+  r = await preflight('https://evil.example'); assert.deepEqual([r.status, r.headers.get('access-control-allow-origin')], [403, null]);
+  r = await fetch(api + '/me', {headers: {...auth, origin: 'https://evil.example'}}); assert.equal(r.headers.get('access-control-allow-origin'), null);
 });
 
-test('https address: secure cookie, fixed origin, HSTS', async t => {
-  const {person, base} = await start(t, {publicUrl: 'https://archive.example.org'}), a = await person('Anna');
-  assert.match(a.cookie, /^__Host-session=/);
-  const res = await fetch(base + '/api/logout', {method: 'POST', body: '{}', headers: {origin: base, 'content-type': 'application/json'}});
-  assert.equal(res.status, 403); assert.ok(res.headers.get('strict-transport-security'));
+test('the function as it is deployed: settings from the environment', async t => {
+  const {client, api, log} = await start(t, {}, {entry: 'supabase/functions/api/index.ts', env: {ALLOWED_ORIGINS: '', DEV: '', SIGNUPS: '', SUPABASE_SERVICE_ROLE_KEY: '', SUPABASE_SECRET_KEYS: '{"default":"sb_secret_x"}', DENO_SERVE_ADDRESS: 'tcp:127.0.0.1:' + (20000 + process.pid % 30000)}}), a = client();
+  assert.deepEqual(await (await fetch(api + '/health')).json(), {ok: true}, log);
+  await a.ok('POST', '/signup', {name: 'Anna', email: 'anna@example.org', password: PASSWORD}); /* at full cost */
+  await client().fails(403, 'signups_closed', 'POST', '/signup', {name: 'B', email: 'b@example.org', password: PASSWORD});
 });
 
-test('signups=invite', async t => {
-  const {client, person} = await start(t, {signups: 'invite'}), c = client();
-  assert.equal((await c.ok('GET', '/me')).config.signups, 'open');
-  const a = await person('Anna'), body = {name: 'B', email: 'b@example.org', password: PASSWORD};
+test('sign-up by invitation, after the very first account', async t => {
+  const {client, sql} = await start(t, {signups: 'invite'}), all = ['a', 'b', 'c'].map(n => ({c: client(), body: {name: n, email: n + '@example.org', password: PASSWORD}}));
+  assert.equal((await all[0].c.ok('GET', '/me')).config.signups, 'open');
+  assert.deepEqual((await Promise.all(all.map(({c, body}) => c.call('POST', '/signup', body)))).map(r => r.status).sort(), [201, 403, 403], 'three at once');
+  assert.equal((await sql`SELECT 1 FROM app.users WHERE owner`).length, 1);
+  const a = all.find(x => x.c.token).c, {c, body} = all.find(x => !x.c.token);
   assert.equal((await c.ok('GET', '/me')).config.signups, 'invite');
-  await c.fails(403, 'signups_closed', 'POST', '/signup', body);
   await c.fails(403, 'signups_closed', 'POST', '/signup', {...body, invite: 'nonsense'});
   const {family} = await a.ok('POST', '/families', {name: 'Blum'}), {token} = await a.ok('POST', `/families/${family.id}/invites`, {role: 'viewer'});
   await c.ok('POST', '/signup', {...body, invite: token});
@@ -77,56 +80,68 @@ test('signups=invite', async t => {
   assert.equal((await c.ok('POST', '/invites/accept', {token})).family.role, 'viewer');
 });
 
-test('forgotten password', async t => {
-  const sent = [], mailer = {sendMail: async m => { sent.push(m); }};
-  const {app, client, person} = await start(t, {mailer, publicUrl: 'https://archive.example.org', limits: {forgotEmail: [2, 60_000]}}), a = await person('Anna'), c = client();
-  assert.equal((await c.ok('GET', '/me')).config.mail, true);
-  await c.ok('POST', '/forgot', {email: 'nobody@example.org', lang: 'en'}); assert.equal(sent.length, 0);
-  await c.ok('POST', '/forgot', {email: 'ANNA@example.org', lang: 'de'});
-  assert.equal(sent[0].to.address, a.email); assert.match(sent[0].subject, /Passwort/);
-  const token = m => /https:\/\/archive\.example\.org\/#reset-([\w-]{43})/.exec(m.text)[1], one = token(sent[0]);
-  assert.ok(!JSON.stringify(app.db.all('SELECT * FROM resets')).includes(one));
-  await c.fails(410, 'expired', 'POST', '/reset', {token: 'x', password: 'brand new password'});
-  await c.fails(400, 'weak_password', 'POST', '/reset', {token: one, password: 'short'});
-  assert.equal((await c.ok('POST', '/reset', {token: one, password: 'brand new password'})).user.id, a.user.id);
-  assert.ok((await c.ok('GET', '/me')).user); assert.equal((await a.ok('GET', '/me')).user, null);
-  await c.fails(410, 'expired', 'POST', '/reset', {token: one, password: 'brand new password'});
-  await c.ok('POST', '/forgot', {email: a.email, lang: 'en'}); assert.match(sent[1].subject, /password/);
-  app.db.run('UPDATE resets SET expires = 1');
-  await c.fails(410, 'expired', 'POST', '/reset', {token: token(sent[1]), password: 'brand new password'});
-  await c.ok('POST', '/forgot', {email: a.email}); assert.equal(sent.length, 2, 'no more than two mails, silently');
+test('password links from the owner of the site', async t => {
+  const {sql, client, household} = await start(t), {owner, creator, editor, viewer, stranger} = await household(), c = client(), link = email => owner.ok('POST', '/reset-links', {email});
+  for (const who of [creator, editor, viewer, stranger]) await who.fails(403, 'forbidden', 'POST', '/reset-links', {email: owner.email});
+  await c.fails(401, 'signed_out', 'POST', '/reset-links', {email: owner.email}); assert.equal((await sql`SELECT 1 FROM app.resets`).length, 0);
+  await owner.fails(404, 'not_found', 'POST', '/reset-links', {email: 'nobody@example.org'}); await owner.fails(400, 'invalid', 'POST', '/reset-links', {email: 'x'});
+  const first = await link(editor.email), {token, expires} = await link('EMIL@example.org'); assert.ok(Math.abs(Date.parse(expires) - Date.now() - 36e5) < 60_000);
+  assert.ok(!JSON.stringify(await sql`SELECT * FROM app.resets`).includes(token));
+  for (const t of ['x', first.token]) await c.fails(410, 'expired', 'POST', '/reset', {token: t, password: 'brand new password'});
+  await c.fails(400, 'weak_password', 'POST', '/reset', {token, password: 'short'});
+  const all = await Promise.all([c, client()].map(x => x.call('POST', '/reset', {token, password: 'brand new password'}))); assert.deepEqual(all.map(r => r.status).sort(), [200, 410]);
+  assert.equal(all.find(r => r.user).user.id, editor.user.id); assert.equal((await editor.ok('GET', '/me')).user, null);
+  await c.ok('POST', '/login', {email: editor.email, password: 'brand new password'});
+  const late = await link(editor.email); await sql`UPDATE app.resets SET expires = '2000-01-01'`; await c.fails(410, 'expired', 'POST', '/reset', {token: late.token, password: 'brand new password'});
 });
 
-test('no mail without SMTP', async t => { const {client} = await start(t); await client().fails(501, 'no_mail', 'POST', '/forgot', {email: 'a@b.c'}); });
-
-test('too many tries', async t => {
-  const {client, person, base} = await start(t, {trustProxy: 1, limits: {loginEmail: [2, 60_000], login: [4, 60_000], password: [1, 60_000]}}), a = await person('Anna');
-  const from = async (forwarded, email, password = 'wrong wrong') => fetch(base + '/api/login', {method: 'POST', body: JSON.stringify({email, password}), headers: {origin: base, 'content-type': 'application/json', 'x-forwarded-for': forwarded}});
+test('too many tries, whatever address the caller claims', async t => {
+  const {client, person} = await start(t, {limits: {loginEmail: [2, 60], login: [4, 60], password: [1, 60]}}), a = await person('Anna'), c = client();
+  const from = (ip, email, password = 'wrong wrong', more = {}) => c.raw('POST', '/login', {body: JSON.stringify({email, password}), headers: {...JSON_TYPE, 'x-test-ip': ip, ...more}});
   for (let i = 0; i < 5; i++) assert.equal((await from('9.9.9.9', a.email, PASSWORD)).status, 200, 'successes do not count');
-  assert.equal((await from('9.9.9.9', a.email)).status, 401); assert.equal((await from('9.9.9.9', a.email)).status, 401);
-  const res = await from('6.6.6.6, 9.9.9.9', a.email, PASSWORD);
-  assert.deepEqual([res.status, (await res.json()).error, Number(res.headers.get('retry-after')) > 0], [429, 'slow_down', true]);
+  assert.deepEqual((await Promise.all([1, 2].map(() => from('9.9.9.9', a.email)))).map(r => r.status), [401, 401]);
+  const res = await from('9.9.9.9', a.email, PASSWORD, {'x-forwarded-for': '6.6.6.6', 'cf-connecting-ip': '6.6.6.6'});
+  assert.deepEqual([res.status, (await res.json()).error, Number(res.headers.get('retry-after')) > 0, res.headers.get('access-control-expose-headers')], [429, 'slow_down', true, 'Retry-After']);
   assert.equal((await from('8.8.8.8', a.email, PASSWORD)).status, 200);
   for (const status of [401, 429]) assert.equal((await from('9.9.9.9', 'other@example.org')).status, status);
   await a.fails(403, 'wrong_password', 'DELETE', '/me', {password: 'x'}); await a.fails(429, 'slow_down', 'DELETE', '/me', {password: PASSWORD});
 });
 
+test('the address of the caller', async () => {
+  const {clientAddress} = await import('../supabase/functions/api/http.js'), of = h => clientAddress(new Headers(h));
+  for (const [headers, address] of [[{'cf-connecting-ip': '7.7.7.7', 'x-forwarded-for': '1.1.1.1'}, '7.7.7.7'], [{'x-forwarded-for': '1.1.1.1, 7.7.7.7'}, '7.7.7.7'], [{'x-forwarded-for': '7.7.7.7:4001'}, '7.7.7.7'],
+    [{'x-forwarded-for': '[2001:db8::1]:4001'}, '2001:db8:0:0'], [{'cf-connecting-ip': '2001:db8:0:0:5::1'}, '2001:db8:0:0'], [{}, 'unknown']]) assert.equal(of(headers), address);
+});
+
+test('password checks: right ones count too, and the queue has an end', async t => {
+  const one = await start(t, {limits: {hash: [3, 60]}}), a = await one.person('Anna'), login = () => a.call('POST', '/login', {email: a.email, password: PASSWORD}).then(r => r.status);
+  assert.deepEqual([await login(), await login(), await login(), await login()], [200, 200, 200, 429]);
+  const two = await start(t, {scrypt: [2 ** 14, 8, 1], maxWaiting: 2, limits: {hash: [1000, 60]}}), c = two.client(), all = await Promise.all(Array.from({length: 30}, (_, i) => c.call('POST', '/login', {email: `x${i}@example.org`, password: 'x'}).then(r => r.status)));
+  assert.ok(all.includes(401) && all.includes(429), all.join()); assert.equal((await c.call('POST', '/login', {email: 'x@example.org', password: 'x'})).status, 401);
+});
+
 test('bad bodies and unknown addresses', async t => {
-  const {person} = await start(t), a = await person('Anna'), post = body => a.raw('POST', '/api/families', {body, headers: {'content-type': 'application/json'}});
+  const {person, api} = await start(t), a = await person('Anna'), post = body => a.raw('POST', '/families', {body, headers: JSON_TYPE});
   for (const body of ['{', '[]', 'null', '{}', '{"name":["x"]}']) assert.equal((await post(body)).status, 400, body);
   assert.equal((await post(JSON.stringify({name: 'x'.repeat(70_000)}))).status, 413);
   assert.equal((await post(new Blob(['x'.repeat(70_000)]).stream())).status, 413);
-  await a.fails(404, 'not_found', 'GET', '/nothing');
-  const res = await a.raw('GET', '/healthz'); assert.equal(await res.text(), 'ok');
+  await a.fails(404, 'not_found', 'GET', '/nothing'); await a.fails(404, 'not_found', 'POST', '/forgot', {email: a.email});
+  for (const authorization of ['Bearer x', 'Bearer ' + 'x'.repeat(43), 'Basic ' + a.token, a.token]) assert.equal((await fetch(api + '/me', {method: 'PATCH', body: '{}', headers: {...JSON_TYPE, authorization}})).status, 401, authorization);
 });
 
 test('deleting an account', async t => {
-  const {app, household} = await start(t), {id, creator, editor} = await household();
+  const {sql, household} = await start(t), {id, owner, creator, editor} = await household();
   await editor.fails(403, 'wrong_password', 'DELETE', '/me', {password: 'wrong wrong'});
   assert.deepEqual((await creator.fails(409, 'still_creator', 'DELETE', '/me', {password: PASSWORD})).families, ['Blum']);
+  await owner.fails(409, 'still_owner', 'DELETE', '/me', {password: PASSWORD});
   await editor.ok('DELETE', '/me', {password: PASSWORD});
-  assert.equal(editor.cookie, '');
+  assert.equal((await editor.ok('GET', '/me')).user, null);
   await editor.fails(401, 'wrong_login', 'POST', '/login', {email: editor.email, password: PASSWORD});
   assert.equal((await creator.ok('GET', `/families/${id}/members`)).members.length, 2);
-  assert.equal(app.db.get('SELECT count(*) AS n FROM sessions WHERE user = ?', editor.user.id).n, 0);
+  await sql`DELETE FROM app.families`; await sql`DELETE FROM app.users WHERE NOT owner`; await owner.ok('DELETE', '/me', {password: PASSWORD}); assert.equal((await owner.ok('GET', '/me')).config.signups, 'open');
+});
+
+test('nothing about people reaches the log', async t => {
+  const site = await start(t), a = await site.person('Anna'); site.broken = true; const {family: {id}} = await a.ok('POST', '/families', {name: 'Geheim'});
+  assert.equal((await a.ask(id, ['oma-elfriede', 5])).status, 500); await until(() => site.log.includes('failed'), 'log'); assert.doesNotMatch(site.log, /elfriede|anna|geheim/i);
 });

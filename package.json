@@ -8,14 +8,13 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "start": "node --disable-warning=ExperimentalWarning server/index.js",
-    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "start": "node test/stack.js",
+    "test": "node --test --test-timeout=60000 test/*.test.js",
     "test:browser": "playwright test"
   },
-  "dependencies": {
-    "nodemailer": "^11.4.0"
-  },
   "devDependencies": {
-    "@playwright/test": "1.63.0"
+    "@playwright/test": "1.63.0",
+    "deno": "2.9.10",
+    "postgres": "3.4.11"
   }
 }

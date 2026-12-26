@@ -141,8 +141,7 @@ const eye = new IntersectionObserver(rows => { for (const r of rows) if (r.isInt
 const ratios = new Map(), ratioOf = i => Math.min(4, Math.max(.4, i.ratio || ratios.get(i.id) || 4 / 3));
 function picture(item, onratio) {
   const img = el('img', {alt: '', draggable: false});
-  const load = () => FA.url(item, true).then(u => { if (u) img.src = u; });
-  img.addEventListener('error', () => img.replaceWith(icon(item.kind)));
+  const load = () => FA.show(img, item, true, () => img.replaceWith(icon(item.kind)));
   img.addEventListener('load', () => { seen.add(item.id); if (!item.ratio && img.naturalWidth && !ratios.has(item.id)) { ratios.set(item.id, img.naturalWidth / img.naturalHeight); onratio?.(); } });
   if (seen.has(item.id)) load(); else { jobs.set(img, load); eye.observe(img); }
   return img;
@@ -203,7 +202,7 @@ FA.saveCopy = (blob, filename) => { const url = URL.createObjectURL(blob); offer
 async function saveItem(i) {
   try { if (!await FA.hasFile(i)) return FA.toast(t('media.missing'));
     const ext = extOf(i.name) || Object.keys(MIME).find(k => MIME[k] === i.type), name = i.name || label(i).replace(/[\\/:*?"<>|]/g, '-') + (ext ? '.' + ext : '');
-    offer(`${await FA.url(i)}?download=${encodeURIComponent(name)}`, name);
+    offer(`${await FA.url(i)}&download=${encodeURIComponent(name)}`, name);
   } catch (e) { console.warn(e); FA.toast(t('media.save.fail')); }
 }
 
@@ -249,15 +248,18 @@ FA.openItem = (id, list) => {
     const as = showAs(item); if (as === 'other') return fileCard(item, t('media.cannot.other'));
     if (as === 'text') { const max = 500000, blob = await FA.file(item, false, max); if (!blob) return fileCard(item, t('media.missing'));
       return el('div.media-paper', {tabIndex: 0}, el('pre', {}, await readText(blob)), item.size > max ? el('p', {}, t('media.cut')) : null); }
-    const url = await FA.url(item); if (as === 'pdf') return pdfPages(url, f => alive() ? clean.push(f) : f(), alive);
+    const url = await FA.url(item); if (as === 'pdf' && url) return pdfPages(url, f => alive() ? clean.push(f) : f(), alive);
     /* Damaged backups may contain entries without a file. */
     const why = async () => t(await FA.hasFile(item).catch(() => true) ? 'media.cannot.' + as : 'media.missing');
     const failed = async () => { const card = fileCard(item, await why()); if (alive()) stage.replaceChildren(card); };
-    if (as === 'video') return el('video', {controls: true, playsInline: true, preload: 'metadata', src: url, poster: hasPicture(item) ? await FA.url(item, true) : null, onerror: failed});
-    if (as === 'audio') return el('div.media-file', {}, icon('play'), el('strong', {}, label(item)), el('audio', {controls: true, preload: 'metadata', src: url, onerror: failed}));
+    if (as === 'pdf') return fileCard(item, await why());
+    const play = (tag, more) => { const v = el(tag, {controls: true, preload: 'metadata', ...more}); FA.show(v, item, false, failed); return v; };
+    if (as === 'video') return play('video', {playsInline: true, poster: hasPicture(item) && await FA.url(item, true) || null});
+    if (as === 'audio') return el('div.media-file', {}, icon('play'), el('strong', {}, label(item)), play('audio'));
     /* The small preview shows at once and is swapped for the full picture; it stays if this browser cannot read the original */
     const img = el('img.media-big', {alt: label(item), draggable: false}), big = el('img'), small = item.thumb ? await FA.url(item, true) : '';
-    big.src = url; const full = big.decode().then(() => { img.src = url; img.classList.toggle('media-natural', !/svg/.test(item.type)); return true; }, () => false);
+    const load = u => { big.src = u; return big.decode(); };
+    const full = load(url).catch(async () => load(await FA.url(item, false, true))).then(() => { img.src = big.src; img.classList.toggle('media-natural', !/svg/.test(item.type)); return true; }, () => false);
     if (small) img.src = small; else if (!await full) return fileCard(item, await why());
     if (alive()) { zoomed = img; view = {s: 1, x: 0, y: 0}; } return img;
   }
