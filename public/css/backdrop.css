@@ -1,0 +1,12 @@
+/* The plants behind the family tree, as in a cyanotype contact print. Static: the tree moves above it.
+   Sizes follow the tree's own box (cq units), so it also works beside an open person page. */
+.backdrop{position:absolute;inset:0;overflow:hidden;pointer-events:none;color:var(--on-blue-soft);container-type:size;contain:strict;user-select:none}
+.backdrop svg{position:absolute;display:block;overflow:visible;fill:currentColor;stroke:none}
+/* A lone class, because ancestor selectors do not reach into <use> copies */
+.plant-line{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.backdrop-emulsion{inset:0;width:100%;height:100%;color:var(--blue-deep)}
+.backdrop-linden{top:0;right:0;width:clamp(290px,min(50cqw,84cqh),700px);aspect-ratio:1}
+.backdrop-fern{bottom:0;left:0;width:clamp(230px,min(38cqw,62cqh),540px);aspect-ratio:5/7}
+.backdrop-umbel{bottom:0;right:0;width:clamp(185px,min(25cqw,41cqh),440px);aspect-ratio:5/7}
+.backdrop-alga{top:0;left:0;width:clamp(150px,min(25cqw,44cqh),360px);aspect-ratio:1}
+.sprig{display:inline-block;width:96px;height:96px;fill:currentColor;overflow:visible}

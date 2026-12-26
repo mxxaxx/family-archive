@@ -1,0 +1,100 @@
+/* Look: a cyanotype print. The tree sits on Prussian blue, everything else is print paper. */
+:root{color-scheme:light dark;
+  --blue:#0f3a63;            /* Prussian blue ground: tree, header, viewer. Same in both themes */
+  --blue-deep:#0a2745;
+  --blue-mid:#2f6a9c;
+  --on-blue:#f3f8fc;
+  --on-blue-soft:#b9d3e8;
+  --line-blue:#5e8fb8;       /* lines drawn on the blue ground */
+  --bg:light-dark(#fff,#0b1a2b);
+  --panel:light-dark(#e9f1f8,#12283e);
+  --ink:light-dark(#0c2238,#e8f1f9);
+  --ink-soft:light-dark(#48627a,#a3bbd0);
+  --line:light-dark(#c3d5e5,#294560);
+  --link:light-dark(#0f4f8a,#8cc3f0);
+  --accent:#ff6b4a;          /* poppy: selection and the one main action. Text on it: --on-accent */
+  --on-accent:#2a0b03;
+  --danger:light-dark(#b3261e,#ff9c8f);
+  --title:"Averia Serif Libre",Georgia,serif;
+  --body:"Alegreya Sans","Gill Sans",Calibri,sans-serif;
+  --top:60px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 var(--body);overflow:hidden;display:flex;flex-direction:column;-webkit-text-size-adjust:100%}
+h1,h2,h3{font-family:var(--title);font-weight:700;line-height:1.1;margin:0;text-wrap:balance;overflow-wrap:break-word}
+p{margin:0}
+a{color:var(--link)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.top{flex:none;display:flex;align-items:center;gap:8px 20px;min-height:var(--top);padding:8px 16px;background:var(--blue-deep);color:var(--on-blue)}
+.top h1{font-size:23px;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top nav{display:flex;gap:4px}
+.top nav a{color:var(--on-blue-soft);text-decoration:none;padding:9px 12px;border-radius:6px;white-space:nowrap;font-weight:500}
+.top nav a[aria-current]{color:var(--on-blue);background:var(--blue)}
+.top-tools{margin-left:auto;display:flex;align-items:center;gap:8px}
+.lang{display:flex;border:1px solid var(--line-blue);border-radius:6px;overflow:hidden}
+.lang button{border:0;background:none;color:var(--on-blue-soft);min-width:42px;height:42px;font-weight:700;font-size:15px}
+.lang button[aria-pressed=true]{background:var(--on-blue);color:var(--blue-deep)}
+.lang button:focus-visible{outline-offset:-3px}
+.top .icon-btn{color:var(--on-blue)}
+main{flex:1;position:relative;overflow:hidden;display:flex}
+#view-tree{flex:1;position:relative;overflow:hidden;background:var(--blue);color:var(--on-blue)}
+#view-person{flex:0 0 min(520px,46%);overflow-y:auto;background:var(--bg);outline:0;overscroll-behavior:contain}
+#view-media,#view-page{flex:1;overflow-y:auto;background:var(--bg);overscroll-behavior:contain}
+.warning{background:var(--accent);color:var(--on-accent);padding:8px 16px;font-weight:500}
+.no-start{display:grid;justify-items:center;align-content:center;gap:16px;min-height:100%;padding:24px;text-align:center}
+/* Buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font-weight:500;text-decoration:none}
+.btn:hover{background:var(--panel)}
+.btn.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
+.btn.main:hover{filter:brightness(1.07)}
+.btn.danger{color:var(--danger)}
+.btn:disabled{opacity:.5;cursor:default}
+.icon-btn{display:inline-grid;place-items:center;width:44px;height:44px;border:0;border-radius:6px;background:none;color:inherit;flex:none}
+.icon-btn:hover{background:color-mix(in srgb,currentColor 14%,transparent)}
+.icon{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* Dialogs: a sheet at the bottom on phones, a box in the middle on wide screens */
+dialog.sheet{border:0;padding:0;margin:auto;width:min(560px,100vw);max-width:100vw;max-height:88dvh;background:var(--bg);color:var(--ink);border-radius:10px;overflow:hidden}
+dialog.sheet[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:#04101ec4}
+.sheet-head{flex:none;display:flex;align-items:center;gap:12px;padding:14px 10px 6px 20px}
+.sheet-head h2{flex:1;font-size:24px}
+.sheet-body{overflow-y:auto;padding:8px 20px 20px;overscroll-behavior:contain}
+.sheet-foot{flex:none;display:flex;flex-wrap:wrap;gap:10px;padding:12px 20px;border-top:1px solid var(--line);justify-content:flex-end}
+.sheet-foot .danger{margin-right:auto}
+.field{display:block;margin-bottom:14px}
+.field>span{display:block;font-weight:500;margin-bottom:4px}
+.field small{display:block;color:var(--ink-soft);font-size:15px}
+input:not([type=checkbox],[type=radio],[type=file]),select,textarea{width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:light-dark(#fff,#0f2236)}
+textarea{min-height:110px;resize:vertical;line-height:1.45}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(--blue-mid);flex:none}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.menu-list{display:grid;gap:2px;margin:0 -8px}
+.menu-list button{display:flex;align-items:center;gap:14px;min-height:50px;padding:8px;border:0;border-radius:6px;background:none;text-align:left}
+.menu-list button:hover{background:var(--panel)}
+.menu-list button.danger{color:var(--danger)}
+.menu-list button:disabled{opacity:.45;cursor:default}
+.menu-list small{display:block;color:var(--ink-soft);font-size:15px;line-height:1.3}
+/* Portraits: a small print. Size with font-size on the element (1em = width) */
+.portrait{display:grid;place-items:center;width:1em;height:1.2em;overflow:hidden;background:#cfe0ee;color:#0f3a63;flex:none;font-family:var(--title);font-weight:700}
+.portrait img{width:100%;height:100%;object-fit:cover;display:block}
+.portrait b{font-size:.36em}
+/* With a dialog open, messages must not cover its buttons */
+body:has(dialog[open]) #toasts{top:16px;bottom:auto}
+#toasts{position:fixed;z-index:99;left:0;right:0;bottom:16px;display:grid;justify-items:center;gap:8px;pointer-events:none;padding:0 16px;border:0;background:none;margin:0;width:auto}
+.toast{pointer-events:auto;display:flex;align-items:center;gap:14px;background:var(--on-blue);color:var(--blue-deep);border-radius:6px;padding:10px 16px;min-height:44px;box-shadow:0 4px 18px #0006}
+.toast{max-width:100%}.toast span,.menu-list span{overflow-wrap:anywhere}.toast button{flex:none}
+.toast button{border:0;background:none;font-weight:700;text-decoration:underline;min-height:32px}
+@media(max-width:860px){
+  .top{flex-wrap:wrap;gap:4px 8px;padding:8px 12px}
+  .top h1{flex:1;font-size:21px}
+  .top nav{order:3;width:100%}
+  .top nav a{flex:1;text-align:center}
+  main{display:block}
+  #view-tree,#view-person,#view-media,#view-page{position:absolute;inset:0;width:100%}
+  dialog.sheet{margin:auto 0 0;border-radius:14px 14px 0 0;width:100vw}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

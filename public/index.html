@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Family archive</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="light dark"><meta name="theme-color" content="#0a2745">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/backdrop.css">
+<link rel="stylesheet" href="css/tree.css">
+<link rel="stylesheet" href="css/person.css">
+<link rel="stylesheet" href="css/media.css">
+<link rel="stylesheet" href="css/backup.css">
+<link rel="stylesheet" href="css/account.css">
+</head><body>
+<header class="top">
+  <h1 id="archive-name">Family archive</h1>
+  <nav hidden>
+    <a href="#tree" data-nav="tree" data-t="nav.tree">Family tree</a>
+    <a href="#media" data-nav="media" data-t="nav.media">All media</a>
+  </nav>
+  <div class="top-tools">
+    <div class="lang" role="group" aria-label="Language / Sprache">
+      <button type="button" data-lang="en" lang="en" aria-label="English">EN</button>
+      <button type="button" data-lang="de" lang="de" aria-label="Deutsch">DE</button>
+    </div>
+    <button type="button" id="menu-button" class="icon-btn" hidden></button>
+  </div>
+</header>
+<p id="offline" class="warning" role="status" hidden></p>
+<main>
+  <section id="view-tree" hidden></section>
+  <section id="view-person" hidden tabindex="-1"></section>
+  <section id="view-media" hidden></section>
+  <section id="view-page" hidden></section>
+</main>
+<div id="toasts" role="status" aria-live="polite"></div>
+<script src="js/core.js"></script>
+<script src="js/backdrop.js"></script>
+<script src="js/tree.js"></script>
+<script src="js/person.js"></script>
+<script src="js/media.js"></script>
+<script src="js/backup.js"></script>
+<script src="js/account.js"></script>
+<script src="js/boot.js"></script>
+</body></html>

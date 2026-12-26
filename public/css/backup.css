@@ -1,0 +1,13 @@
+/* Backup and restore sheets */
+.backup-sheet{display:grid;gap:14px}
+.backup-sheet progress{appearance:none;width:100%;height:10px;border:0;border-radius:5px;background:var(--panel);overflow:hidden}
+.backup-sheet progress::-webkit-progress-bar{background:var(--panel)}
+.backup-sheet progress::-webkit-progress-value{background:var(--blue-mid)}
+.backup-sheet progress::-moz-progress-bar{background:var(--blue-mid)}
+.backup-soft{color:var(--ink-soft)}
+.backup-error{color:var(--danger);font-weight:500}
+.backup-name{overflow-wrap:anywhere;font-weight:700}
+.backup-lost ul{margin:4px 0 0;padding-left:20px;max-height:180px;overflow-y:auto;overflow-wrap:anywhere}
+.backup-facts{display:grid;grid-template-columns:auto 1fr;gap:2px 20px;margin:0;padding:12px 0;border-block:1px solid var(--line)}
+.backup-facts dt{color:var(--ink-soft)}
+.backup-facts dd{margin:0;font-weight:500;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
