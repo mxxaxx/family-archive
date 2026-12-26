@@ -20,7 +20,7 @@ Limits of the free plan: 1 GB for all files together and 50 MB per file, no auto
 3. If the page is not at `https://mxxaxx.github.io`, set the function's secret `ALLOWED_ORIGINS` to its origin.
 4. Put the function's address into `public/js/config.js`.
 5. In this repository's settings, choose **Pages > Source: GitHub Actions**, then push.
-6. Create the first account. It owns the site; see "The first account" in the architecture notes.
+6. Create the account that owns the site; see "The owner's account" in the architecture notes.
 
 ## Working on it
 Needs Node 22 and Postgres 16 (`PG_BIN` if it is not in `/usr/lib/postgresql/16/bin`).

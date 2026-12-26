@@ -88,13 +88,37 @@ test('the owner of the site opens and closes sign-up', async t => {
   await client().fails(403, 'signups_closed', 'POST', '/signup', body('x')); await owner.ok('PATCH', '/site', {signups: 'open'}); await client().ok('POST', '/signup', body('x'));
 });
 
-test('a set-up link keeps the very first account for its owner', async t => {
-  const {sql, client} = await start(t, {signups: 'invite'}), c = client(), token = 'a'.repeat(43), who = {name: 'Anna', username: 'anna', email: 'anna@example.org', password: 'correct horse battery'};
-  await sql`UPDATE app.meta SET setup = ${createHash('sha256').update(token).digest('hex')}`;
-  assert.equal((await c.ok('GET', '/me')).config.signups, 'invite');
-  await c.fails(403, 'signups_closed', 'POST', '/signup', who); await c.fails(403, 'signups_closed', 'POST', '/signup', {...who, invite: 'b'.repeat(43)});
-  assert.equal((await c.ok('POST', '/signup', {...who, invite: token})).user.owner, true);
-  await client().fails(403, 'signups_closed', 'POST', '/signup', {...who, username: 'ben', email: 'ben@example.org', invite: token});
+const useSetup = async (sql, token = 'a'.repeat(43)) => { await sql`UPDATE app.meta SET setup = ${createHash('sha256').update(token).digest('hex')}`; return token; };
+const someone = (n, more) => ({name: n, username: 'user-' + n, email: n + '@example.org', password: PASSWORD, ...more});
+
+test('others sign up before the owner, and only the set-up link makes an owner', async t => {
+  const {sql, client} = await start(t), setup = await useSetup(sql), a = client(), b = client(), owners = async () => (await sql`SELECT name FROM app.users WHERE owner`).map(u => u.name);
+  assert.equal((await a.ok('GET', '/me')).config.signups, 'open');
+  assert.equal((await a.ok('POST', '/signup', someone('a', {owner: true}))).user.owner, undefined); await a.ok('POST', '/families', {name: 'Vogel'});
+  assert.equal((await b.ok('POST', '/signup', someone('b', {invite: 'b'.repeat(43)}))).user.owner, undefined);
+  await a.fails(403, 'forbidden', 'PATCH', '/site', {signups: 'invite'}); assert.deepEqual(await owners(), []);
+  for (const wrong of ['b'.repeat(43), '', null, 5]) await client().fails(410, 'expired', 'POST', '/signup', someone('c', {setup: wrong}));
+  /* Twice at once: one owner. The page of the first version sends the link as "invite". */
+  const both = await Promise.all([client().call('POST', '/signup', someone('d', {setup})), client().call('POST', '/signup', someone('e', {setup}))]);
+  assert.deepEqual(both.map(r => r.status).sort(), [201, 410]); assert.equal(both.find(r => r.status === 201).user.owner, true); assert.equal((await owners()).length, 1);
+  await client().fails(410, 'expired', 'POST', '/signup', someone('f', {setup})); assert.equal((await client().ok('POST', '/signup', someone('g', {invite: setup}))).user.owner, undefined);
+  await a.fails(410, 'expired', 'POST', '/site/owner', {token: setup}); assert.equal((await owners()).length, 1);
+});
+
+test('the set-up link as the first version of the page sends it, also while sign-up is closed', async t => {
+  const {sql, client} = await start(t, {signups: 'invite'}), setup = await useSetup(sql);
+  assert.equal((await client().ok('GET', '/me')).config.signups, 'invite'); await client().fails(403, 'signups_closed', 'POST', '/signup', someone('a'));
+  assert.equal((await client().ok('POST', '/signup', someone('b', {invite: setup}))).user.owner, true); await client().fails(403, 'signups_closed', 'POST', '/signup', someone('c', {invite: setup}));
+});
+
+test('an account that is there already becomes the owner with the set-up link', async t => {
+  const {sql, client, person} = await start(t), a = await person('Anna'); assert.equal(a.user.owner, true); await sql`UPDATE app.users SET owner = false`;
+  await a.fails(410, 'expired', 'POST', '/site/owner', {token: 'x'}); /* no set-up link in the database */
+  const token = await useSetup(sql), b = await person('Berta'), {family} = await b.ok('POST', '/families', {name: 'Vogel'}), other = (await a.ok('POST', '/families', {name: 'Blum'})).family;
+  await client().fails(401, 'signed_out', 'POST', '/site/owner', {token}); await b.fails(410, 'expired', 'POST', '/site/owner', {token: 'b'.repeat(43)}); await b.fails(400, 'invalid', 'POST', '/site/owner', {});
+  assert.equal((await b.ok('POST', '/site/owner', {token})).user.owner, true); assert.equal((await b.ok('GET', '/me')).user.owner, true);
+  assert.deepEqual((await sql`SELECT id, guest FROM app.families`).filter(f => !f.guest).map(f => f.id), [family.id]); assert.ok(other.id);
+  await a.fails(410, 'expired', 'POST', '/site/owner', {token}); assert.equal((await a.ok('GET', '/me')).user.owner, undefined);
 });
 
 test('password links from the owner of the site', async t => {

@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {test as base, expect, PASSWORD, button, card, choose, fillAccount, fixture, household, inviteLink, joinAs, menu, toast} from './helper.js';
 import {pageServer, startStack, stopPostgres} from '../stack.js';
 
@@ -37,4 +38,19 @@ test('expired addresses are renewed, copies can be saved, and a full site says s
   await page.locator('#menu-button').click(); await expect(page.locator('dialog')).toContainText(/Space used: \d+ KB of 200 KB/); await page.keyboard.press('Escape');
   await choose(page, button(page.locator('#view-person'), 'Add documents'), {name: 'big.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(199_000)}); await expect(toast(page)).toContainText('there is no free space left for this family');
   await choose(page, button(page.locator('#view-person'), 'Add documents'), {name: 'huge.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(50_000_001)}); await expect(toast(page)).toContainText('50 MB');
+});
+
+test('others start families first, then the set-up link makes the owner, with a new or an existing account', async ({open, stack}) => {
+  const token = 'a'.repeat(43), setup = () => stack.sql`UPDATE app.meta SET setup = ${createHash('sha256').update(token).digest('hex')}`; await setup();
+  const other = await open(); await household(other); expect(await other.evaluate(() => FA.me.user.owner)).toBeUndefined();
+  /* Signed in already: the link asks first */
+  await other.goto('./#start-' + token); await expect(button(other, 'Run the site with this account')).toBeVisible();
+  await button(other, 'Sign out and use another account').click();
+  await fillAccount(other, 'Olga'); await expect(other.locator('.acc-page-families')).toBeVisible(); expect(await other.evaluate(() => FA.me.user.owner)).toBe(true);
+  /* The link is used up: no ordinary account by mistake */
+  const late = await open(); late.expected.push(410); await late.goto('./#start-' + token); await fillAccount(late, 'Lena'); await expect(late.locator('.acc-paper')).toContainText('This link no longer works.');
+  /* Sign in on the page of the link, then take over */
+  await stack.sql`UPDATE app.users SET owner = false`; const email = await other.evaluate(() => FA.me.user.email);
+  await button(late, 'Sign in').first().click(); await late.locator('[name=email]').fill(email); await late.locator('[name=password]').fill(PASSWORD); await late.locator('.acc-paper [type=submit]').click();
+  await button(late, 'Run the site with this account').click(); await expect(toast(late)).toHaveText('Your account now runs this site'); expect(await late.evaluate(() => FA.me.user.owner)).toBe(true);
 });

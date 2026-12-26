@@ -16,10 +16,10 @@ The page is static and lives on GitHub Pages. Everything else is one free Supaba
 
 Each family has exactly one creator. A person can belong to several families with a different role in each. The server decides on every request; hiding buttons in the page is only a convenience.
 
-The owner of the site is the very first account. That is separate from the roles above: the owner sees no family without being a member, but can create a link with which someone chooses a new password.
+The owner of the site is the account made with the set-up link (see "The owner's account"). That is separate from the roles above: the owner sees no family without being a member, but can create a link with which someone chooses a new password.
 
 ## Settings
-Supabase sets `SUPABASE_DB_URL`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_SECRET_KEYS` itself. Optional: `ALLOWED_ORIGINS` (comma separated; default `https://mxxaxx.github.io`), `SIGNUPS` (`open`, the default, or `invite`: only the very first account and people with an invitation; the owner's choice in the menu wins), `DEV=1` (also allows pages on localhost). Limits are in `config.js`.
+Supabase sets `SUPABASE_DB_URL`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_SECRET_KEYS` itself. Optional: `ALLOWED_ORIGINS` (comma separated; default `https://mxxaxx.github.io`), `SIGNUPS` (`open`, the default, or `invite`: only the owner and people with an invitation; the owner's choice in the menu wins), `DEV=1` (also allows pages on localhost). Limits are in `config.js`.
 
 Free plan: 50 MB per file, 1 GB of files (the function stops at 950 MB for all families together), 500 MB database, 500 000 function calls and 5 GB of traffic a month. An unused project is paused after a week, hence a daily call of `/health`.
 
@@ -114,8 +114,8 @@ A person never learns that a request was declined: it stays in their list, and w
 ## Shares of the space
 Sign-up is open, so families that the site's owner did not create get at most 100 MB each and 400 MB together, and other people can create up to 3 families (409 `too_many_families`). The rest of the 950 MB stays for the owner's families. What counts is who created the family (`app.families.guest`), not who has it now: handing a family over changes neither its share nor what is stored. When a share is full, unused files older than an hour make room only within that share.
 
-## The first account
-The very first account owns the site. When deploying, put the SHA-256 (hex) of a random token into `app.meta.setup` and open `<page>#start-<token>`: only that link can then create it. If `setup` is null, whoever comes first gets it.
+## The owner's account
+When deploying, put the SHA-256 (hex) of a random token into `app.meta.setup`. The account made with `<page>#start-<token>` owns the site, whenever that happens; others can sign up and start families before. Someone who has an account already opens the link and takes over with it (`POST /site/owner`). It works while the site has no owner. If `setup` is null, the very first account becomes the owner.
 To try a fresh deployment first, run the workflow "Try the live site" with a throwaway token, then empty the `app` tables and set the real token.
 
 ## Security rules
