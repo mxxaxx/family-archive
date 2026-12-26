@@ -42,7 +42,9 @@ FA.strings({
   'acc.e.expired': ['This link no longer works.', 'Dieser Link funktioniert nicht mehr.'],
   'acc.e.unknown': ['That did not work. The server reported a problem. Try again in a moment.', 'Das hat nicht geklappt. Der Server meldet ein Problem. Versuch es gleich noch einmal.'],
   /* welcome and sign-up */
-  'acc.start.title': ['Set up your family archive', 'Richte dein Familienarchiv ein'], 'acc.start.text': ['Your account comes first. It runs this site. Then start your family and invite your relatives.', 'Dein Konto kommt zuerst. Es verwaltet diese Seite. Danach legst du deine Familie an und lädst deine Verwandten ein.'],
+  'acc.start.claim.text': ['This link puts one account in charge of the site. You can use the account you are signed in with.', 'Dieser Link überträgt einem Konto die Verwaltung der Seite. Du kannst das Konto nehmen, mit dem du angemeldet bist.'],
+  'acc.start.claim': ['Run the site with this account', 'Seite mit diesem Konto verwalten'], 'acc.start.claimed': ['Your account now runs this site', 'Dein Konto verwaltet jetzt diese Seite'], 'acc.start.other': ['Sign out and use another account', 'Abmelden und ein anderes Konto nehmen'],
+  'acc.start.title': ['Set up your family archive', 'Richte dein Familienarchiv ein'], 'acc.start.text': ['The account you create here runs this site. Then start your family and invite your relatives.', 'Das Konto, das du hier anlegst, verwaltet diese Seite. Danach legst du deine Familie an und lädst deine Verwandten ein.'],
   'acc.title': ['One place for your family’s photos, letters and stories', 'Ein Ort für die Fotos, Briefe und Geschichten deiner Familie'],
   'acc.about': ['Build the family tree together and add pictures, films and documents to each person. Only the members of your family can see it here.',
     'Ihr baut den Stammbaum gemeinsam und legt zu jeder Person Bilder, Filme und Dokumente ab. Sehen können ihn hier nur die Mitglieder deiner Familie.'],
@@ -270,7 +272,7 @@ const authPanel = (p, {invite, setup, done}) => {
   const send = (path, body) => async v => { await FA.api('POST', path, body(v)); await done(); f.v = {}; };
   if (s.mode === 'up') return [alone ? null : tabs, makeForm(f, [nameFields(f), email(), field(f, 'password', t('acc.password'), {type: 'password', autocomplete: 'new-password', hint: t('acc.rule')})], {
     button: t(invite ? 'acc.signup.join' : 'acc.signup'), check: v => only({name: wrong.name(v.name), username: wrong.username(v.username), email: wrong.email(v.email), password: wrong.fresh(v.password)}),
-    submit: send('/api/signup', v => ({name: v.name.trim(), username: handle(v.username), email: v.email.trim(), password: v.password, ...(invite || setup ? {invite: invite || setup} : {})}))}), signIn];
+    submit: send('/api/signup', v => ({name: v.name.trim(), username: handle(v.username), email: v.email.trim(), password: v.password, ...(invite ? {invite} : {}), ...(setup ? {setup} : {})}))}), signIn];
   return [alone ? [el('button.btn.main.acc-wide', {type: 'button', onclick: () => FA.go('signup')}, t('acc.signup')), el('h3.acc-rule', {tabIndex: -1}, t('acc.in.have'))] : tabs, makeForm(f, [email(), field(f, 'password', t('acc.password'), {type: 'password', autocomplete: 'current-password'})], {quiet: alone,
     button: t(invite ? 'acc.signin.join' : 'acc.signin'), check: v => only({email: wrong.email(v.email), password: wrong.now(v.password)}),
     submit: send('/api/login', v => ({email: v.email.trim(), password: v.password}))}),
@@ -288,10 +290,13 @@ const signup = page('signup', () => ({mode: 'up', f: newForm()}), s => {
   return {title: t('acc.up.title'), text: [el('p', {}, t('acc.up.text'))], paper: authPanel(signup, {done: async () => { await reload(); await FA.home(); }})};
 });
 
-/* The link for the very first account, which runs the site. */
+/* The link for the account that runs the site: a new one, or one that is there already. */
 const start = page('start', () => ({mode: 'up', f: newForm()}), (s, token) => {
-  if (me() && !s.f.busy) return away('families');
-  return {title: t('acc.start.title'), text: [el('p', {}, t('acc.start.text'))], paper: authPanel(start, {setup: token, done: async () => { await reload(); await FA.home(); }})};
+  if (me()?.owner && !s.f.busy) return away('families');
+  if (me() && !s.f.busy) return {title: t('acc.start.title'), text: [el('p', {}, t('acc.start.claim.text'))], paper: [para(t('acc.signedin', {email: me().email})),
+    act(t('acc.start.claim'), t('acc.start.claim'), async () => { await FA.api('POST', '/site/owner', {token}); await reload(); await FA.home(); FA.toast(t('acc.start.claimed')); }, true),
+    el('button.acc-link', {type: 'button', onclick: e => signOut(e, () => FA.render())}, t('acc.start.other'))]};
+  return {title: t('acc.start.title'), text: [el('p', {}, t('acc.start.text'))], paper: authPanel(start, {setup: token, done: async () => { await reload(); if (me()?.owner) await FA.home(); else { s.f.busy = false; start.redraw({}); } }})};
 });
 
 /* Each family is a small print with a linden twig, turned a little differently. */
@@ -384,8 +389,8 @@ const reset = page('reset', () => ({f: newForm()}), (s, token) => s.expired
         await reload(); s.f.v = {}; await FA.home(); FA.toast(t('acc.reset.done')); }})]});
 
 /* ---------- signing out ---------- */
-async function signOut() { try { await FA.api('POST', '/api/logout'); } catch (e) { if (e.code !== 'signed_out') return FA.toast(say(e)); }
-  await gone(); FA.go('welcome'); }
+async function signOut(event, next = () => FA.go('welcome')) { try { await FA.api('POST', '/api/logout'); } catch (e) { if (e.code !== 'signed_out') return FA.toast(say(e)); }
+  await gone(); next(); }
 /* Forget what the pages remember about the last person, then load who is signed in now. */
 async function gone() { closeAll(); for (const k in pages) { pages[k].s = pages[k].key = null; } FA.closeFamily(); await reload(); }
 FA.signedOut = () => { closeAll(); FA.toast(t('acc.ended')); };

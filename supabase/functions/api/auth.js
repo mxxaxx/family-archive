@@ -53,7 +53,11 @@ export function auth({config, db, limit, families}) {
   const nobody = pack(randomBytes(16), randomBytes(32));
 
   const endOthers = (q, ctx) => q.run('DELETE FROM app.sessions WHERE account = $1 AND hash <> $2', ctx.user.id, ctx.session);
-  const noUsers = async q => !await q.get('SELECT 1 FROM app.users LIMIT 1');
+  /* May this sign-up own the site? With a set-up link in app.meta, only that link, whenever it is used; without one, the very first account. */
+  async function ownership(q, link) {
+    const {setup, owned, used} = await q.get('SELECT setup, EXISTS (SELECT 1 FROM app.users WHERE owner) AS owned, EXISTS (SELECT 1 FROM app.users) AS used FROM app.meta');
+    return setup ? !owned && typeof link === 'string' && sha(link) === setup : !used;
+  }
   /* What the owner of the site chose, or the default */
   const signups = async q => (await q.get('SELECT signups FROM app.meta')).signups ?? config.signups;
   /* → the token, which the page keeps and sends as "Authorization: Bearer <token>" */
@@ -86,26 +90,26 @@ export function auth({config, db, limit, families}) {
   const routes = {
     'GET /me': {open: true, async run(ctx) {
       return {user: ctx.user, families: ctx.user ? await families.list(db, ctx.user.id) : [], ...ctx.user && await asksOf(db, ctx.user.id),
-        config: {signups: await noUsers(db) ? (await db.get('SELECT setup FROM app.meta')).setup ? 'invite' : 'open' : await signups(db), maxFile: config.maxFile, quota: config.quota}};
+        config: {signups: await ownership(db) ? 'open' : await signups(db), maxFile: config.maxFile, quota: config.quota}};
     }},
     'POST /signup': {open: true, async run(ctx) {
       const {body} = ctx, name = line(body.name, 'name'), username = cleanUsername(body.username), email = cleanEmail(body.email);
       checkPassword(body.password, email);
       await limit.take('signup', ctx.ip);
       const check = async q => {
-        const first = await noUsers(q), {setup} = await q.get('SELECT setup FROM app.meta');
-        /* With a set-up link, nobody else can become the owner by being quicker */
-        if (first && setup && (typeof body.invite !== 'string' || sha(body.invite) !== setup)) throw new HttpError(403, 'signups_closed');
+        const owns = await ownership(q, body.setup ?? body.invite);
+        /* Never an ordinary account for someone who believes to be setting up the site */
+        if (body.setup !== undefined && !owns) throw expired();
         const invited = typeof body.invite === 'string' && await q.get('SELECT 1 FROM app.invites WHERE hash = $1 AND expires > now()', sha(body.invite));
-        if (!invited && !first && await signups(q) !== 'open') throw new HttpError(403, 'signups_closed');
+        if (!invited && !owns && await signups(q) !== 'open') throw new HttpError(403, 'signups_closed');
         if (await q.get('SELECT 1 FROM app.users WHERE email = $1', email)) throw new HttpError(409, 'email_taken');
         if (await q.get('SELECT 1 FROM app.users WHERE username = $1', username)) throw taken();
-        return first;
+        return owns;
       };
       await check(db);
       const pass = await hashPassword(body.password), user = {id: newId(), email, username, name};
       return db.tx(async q => {
-        /* One sign-up at a time: there is only one very first account, the owner of the site */
+        /* One sign-up at a time: the site has only one owner */
         await q.run('SELECT pg_advisory_xact_lock(7101)');
         user.owner = await check(q);
         await q.run('INSERT INTO app.users (id, email, username, name, pass, owner) VALUES ($1, $2, $3, $4, $5, $6)', user.id, email, username, name, pass, user.owner);
@@ -166,6 +170,20 @@ export function auth({config, db, limit, families}) {
         if (ctx.user.owner && await q.get('SELECT 1 FROM app.users WHERE NOT owner LIMIT 1')) throw new HttpError(409, 'still_owner');
         await q.run('DELETE FROM app.users WHERE id = $1', ctx.user.id);
         return {};
+      });
+    }},
+    /* The set-up link, used by someone who has an account already */
+    'POST /site/owner': {async run(ctx) {
+      const token = secret(ctx.body.token, 'token');
+      await limit.take('reset', ctx.ip);
+      return db.tx(async q => {
+        await q.run('SELECT pg_advisory_xact_lock(7101)');
+        await ctx.allow(q);
+        const {setup} = await q.get('SELECT setup FROM app.meta');
+        if (!setup || !await ownership(q, token)) throw expired();
+        const user = await q.get('UPDATE app.users SET owner = true WHERE id = $1 RETURNING id, email, username, name, owner', ctx.user.id);
+        await q.run("UPDATE app.families f SET guest = false FROM app.members m WHERE m.family = f.id AND m.account = $1 AND m.role = 'creator'", ctx.user.id);
+        return {user: pub(user)};
       });
     }},
     'PATCH /site': {async run(ctx) {
