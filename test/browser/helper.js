@@ -12,7 +12,7 @@ export const newEmail = name => `${name.toLowerCase()}-${unique()}@example.org`;
    After each test: no script errors, no console errors (CSP violations are console errors), no request to another host.
    page.expected: refusals that the test provokes on purpose, as status codes. site: another stack than the shared one. */
 export const test = base.extend({
-  site: [`http://127.0.0.1:${process.env.ARCHIVE_PORT}/family-archive/`, {option: true}],
+  site: [process.env.ARCHIVE_SITE || `http://127.0.0.1:${process.env.ARCHIVE_PORT}/family-archive/`, {option: true}],
   open: async ({browser, site: url}, use) => {
     const problems = [], contexts = [];
     await use(async (options = {}) => {
@@ -20,7 +20,7 @@ export const test = base.extend({
       contexts.push(context); const page = await context.newPage(); page.expected = [];
       page.on('pageerror', e => problems.push(e.stack));
       page.on('console', m => { if (m.type() === 'error' && !page.expected.some(s => m.text().includes(`status of ${s} `))) problems.push(`${m.text()} ${m.location().url}`); });
-      page.on('request', r => { const api = process.env.ARCHIVE_API_PORT; if (!r.url().startsWith(url) && !(api && r.url().startsWith(`http://127.0.0.1:${api}/`)) && !/^(blob|data):/.test(r.url())) problems.push('Request to another host: ' + r.url()); });
+      page.on('request', r => { const api = process.env.ARCHIVE_API_PORT, live = process.env.LIVE && /^https:\/\/[a-z0-9]+\.supabase\.co\//.test(r.url()); if (!live && !r.url().startsWith(url) && !(api && r.url().startsWith(`http://127.0.0.1:${api}/`)) && !/^(blob|data):/.test(r.url())) problems.push('Request to another host: ' + r.url()); });
       await page.goto('./'); return page;
     });
     for (const c of contexts) await c.close();
@@ -57,4 +57,4 @@ export async function joinAs(open, link, name) { const page = await open(); awai
 export async function choose(page, trigger, file) { const chooser = page.waitForEvent('filechooser'); await trigger.click(); await (await chooser).setFiles(file); }
 /* A change sent straight to the server, past the page. → status code */
 export const send = (page, method, path, body) => page.evaluate(async ([method, path, body]) =>
-  (await fetch(`${FA_CONFIG.api}/families/${FA.family.id}${path}`, {method, headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('family-archive-token')}, body: JSON.stringify(body)})).status, [method, path, body]);
+  (await fetch(`${FA_CONFIG.api}/families/${FA.family.id}${path}`, {method, headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('family-archive-token')}, ...(body && {body: JSON.stringify(body)})})).status, [method, path, body]);

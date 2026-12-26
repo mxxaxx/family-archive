@@ -1,0 +1,19 @@
+name: Try the live site
+on:
+  workflow_dispatch:
+    inputs:
+      token: {description: 'Throwaway token whose SHA-256 is in app.meta.setup', required: true}
+permissions: {contents: read}
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test -c playwright.live.config.js
+        env:
+          PAGE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          START_TOKEN: ${{ inputs.token }}

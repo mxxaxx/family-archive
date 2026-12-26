@@ -81,6 +81,7 @@ Server rules: every reference exists (portrait may point to a missing item only 
 
 ## The first account
 The very first account owns the site. When deploying, put the SHA-256 (hex) of a random token into `app.meta.setup` and open `<page>#start-<token>`: only that link can then create it. If `setup` is null, whoever comes first gets it.
+To try a fresh deployment first, run the workflow "Try the live site" with a throwaway token, then empty the `app` tables and set the real token.
 
 ## Security rules
 - Passwords: scrypt (N=2^15, r=8, p=3, 16-byte salt), one at a time per running copy of the function, a few waiting (then 429). Sessions, invitations and reset links: 32 random bytes, base64url, only their SHA-256 is stored. Sessions last 60 days, renewed on use.
