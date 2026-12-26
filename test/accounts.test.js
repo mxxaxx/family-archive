@@ -11,13 +11,13 @@ test('sign up, sign in, sign out', async t => {
   assert.deepEqual([me.user, me.families, me.config], [null, [], {signups: 'open', maxFile: 50e6, quota: 950e6}]);
   assert.equal(me.headers.get('cache-control'), 'no-store');
   await a.fails(401, 'signed_out', 'PATCH', '/me', {name: 'x'});
-  const made = await a.ok('POST', '/signup', {name: ' Anna  Blum ', email: ' Anna@Example.org ', password: PASSWORD}), {user} = made;
-  assert.deepEqual([made.status, made.headers.get('set-cookie'), user], [201, null, {id: user.id, name: 'Anna Blum', email: 'anna@example.org', owner: true}]); assert.match(made.token, /^[\w-]{43}$/);
+  const made = await a.ok('POST', '/signup', {name: ' Anna  Blum ', username: ' @Anna.B ', email: ' Anna@Example.org ', password: PASSWORD}), {user} = made;
+  assert.deepEqual([made.status, made.headers.get('set-cookie'), user], [201, null, {id: user.id, name: 'Anna Blum', username: 'anna.b', email: 'anna@example.org', owner: true}]); assert.match(made.token, /^[\w-]{43}$/);
   assert.deepEqual((await a.ok('GET', '/me')).user, user);
   assert.equal((await a.ok('PATCH', '/me', {name: 'Änne'})).user.name, 'Änne');
   await a.ok('POST', '/logout'); assert.equal((await a.ok('GET', '/me')).user, null);
 
-  const b = client(), signup = body => ['POST', '/signup', {name: 'B', email: 'b@example.org', password: PASSWORD, ...body}];
+  const b = client(), signup = body => ['POST', '/signup', {name: 'B', username: 'bert', email: 'b@example.org', password: PASSWORD, ...body}];
   await b.fails(409, 'email_taken', ...signup({email: 'ANNA@example.org'}));
   for (const password of ['short', 'Password123', 'aaaaaaaaaaaa', 'b@example.org', 'x'.repeat(201)]) await b.fails(400, 'weak_password', ...signup({password}));
   for (const [field, value] of [['email', 'nope'], ['email', 'a@b\r\nBcc: c@d'], ['email', 5], ['name', ' '], ['name', 'x'.repeat(101)], ['name', 'a\0b'], ['password', null]]) assert.equal((await b.fails(400, 'invalid', ...signup({[field]: value}))).field, field);
@@ -61,14 +61,14 @@ test('only the page may ask from a browser', async t => {
 });
 
 test('the function as it is deployed: settings from the environment', async t => {
-  const {client, api, log} = await start(t, {}, {entry: 'supabase/functions/api/index.ts', env: {ALLOWED_ORIGINS: '', DEV: '', SIGNUPS: '', SUPABASE_SERVICE_ROLE_KEY: '', SUPABASE_SECRET_KEYS: '{"default":"sb_secret_x"}', DENO_SERVE_ADDRESS: 'tcp:127.0.0.1:' + (20000 + process.pid % 30000)}}), a = client();
+  const {client, api, log} = await start(t, {}, {entry: 'supabase/functions/api/index.ts', env: {ALLOWED_ORIGINS: '', DEV: '', SIGNUPS: 'invite', SUPABASE_SERVICE_ROLE_KEY: '', SUPABASE_SECRET_KEYS: '{"default":"sb_secret_x"}', DENO_SERVE_ADDRESS: 'tcp:127.0.0.1:' + (20000 + process.pid % 30000)}}), a = client();
   assert.deepEqual(await (await fetch(api + '/health')).json(), {ok: true}, log);
-  await a.ok('POST', '/signup', {name: 'Anna', email: 'anna@example.org', password: PASSWORD}); /* at full cost */
-  await client().fails(403, 'signups_closed', 'POST', '/signup', {name: 'B', email: 'b@example.org', password: PASSWORD});
+  await a.ok('POST', '/signup', {name: 'Anna', username: 'anna', email: 'anna@example.org', password: PASSWORD}); /* at full cost */
+  await client().fails(403, 'signups_closed', 'POST', '/signup', {name: 'B', username: 'bert', email: 'b@example.org', password: PASSWORD});
 });
 
 test('sign-up by invitation, after the very first account', async t => {
-  const {client, sql} = await start(t, {signups: 'invite'}), all = ['a', 'b', 'c'].map(n => ({c: client(), body: {name: n, email: n + '@example.org', password: PASSWORD}}));
+  const {client, sql} = await start(t, {signups: 'invite'}), all = ['a', 'b', 'c'].map(n => ({c: client(), body: {name: n, username: 'user-' + n, email: n + '@example.org', password: PASSWORD}}));
   assert.equal((await all[0].c.ok('GET', '/me')).config.signups, 'open');
   assert.deepEqual((await Promise.all(all.map(({c, body}) => c.call('POST', '/signup', body)))).map(r => r.status).sort(), [201, 403, 403], 'three at once');
   assert.equal((await sql`SELECT 1 FROM app.users WHERE owner`).length, 1);
@@ -81,13 +81,20 @@ test('sign-up by invitation, after the very first account', async t => {
   assert.equal((await c.ok('POST', '/invites/accept', {token})).family.role, 'viewer');
 });
 
+test('the owner of the site opens and closes sign-up', async t => {
+  const {client, household} = await start(t), {owner, creator} = await household(), body = n => ({name: n, username: 'user-' + n, email: n + '@example.org', password: PASSWORD});
+  await creator.fails(403, 'forbidden', 'PATCH', '/site', {signups: 'invite'}); await owner.fails(400, 'invalid', 'PATCH', '/site', {signups: 'x'});
+  await owner.ok('PATCH', '/site', {signups: 'invite'}); assert.equal((await client().ok('GET', '/me')).config.signups, 'invite');
+  await client().fails(403, 'signups_closed', 'POST', '/signup', body('x')); await owner.ok('PATCH', '/site', {signups: 'open'}); await client().ok('POST', '/signup', body('x'));
+});
+
 test('a set-up link keeps the very first account for its owner', async t => {
-  const {sql, client} = await start(t, {signups: 'invite'}), c = client(), token = 'a'.repeat(43), who = {name: 'Anna', email: 'anna@example.org', password: 'correct horse battery'};
+  const {sql, client} = await start(t, {signups: 'invite'}), c = client(), token = 'a'.repeat(43), who = {name: 'Anna', username: 'anna', email: 'anna@example.org', password: 'correct horse battery'};
   await sql`UPDATE app.meta SET setup = ${createHash('sha256').update(token).digest('hex')}`;
   assert.equal((await c.ok('GET', '/me')).config.signups, 'invite');
   await c.fails(403, 'signups_closed', 'POST', '/signup', who); await c.fails(403, 'signups_closed', 'POST', '/signup', {...who, invite: 'b'.repeat(43)});
   assert.equal((await c.ok('POST', '/signup', {...who, invite: token})).user.owner, true);
-  await client().fails(403, 'signups_closed', 'POST', '/signup', {...who, email: 'ben@example.org', invite: token});
+  await client().fails(403, 'signups_closed', 'POST', '/signup', {...who, username: 'ben', email: 'ben@example.org', invite: token});
 });
 
 test('password links from the owner of the site', async t => {
@@ -147,7 +154,7 @@ test('deleting an account', async t => {
   await editor.ok('DELETE', '/me', {password: PASSWORD});
   assert.equal((await editor.ok('GET', '/me')).user, null);
   await editor.fails(401, 'wrong_login', 'POST', '/login', {email: editor.email, password: PASSWORD});
-  assert.equal((await creator.ok('GET', `/families/${id}/members`)).members.length, 2);
+  assert.equal((await creator.ok('GET', `/families/${id}/members`)).members.length, 3);
   await sql`DELETE FROM app.families`; await sql`DELETE FROM app.users WHERE NOT owner`; await owner.ok('DELETE', '/me', {password: PASSWORD}); assert.equal((await owner.ok('GET', '/me')).config.signups, 'open');
 });
 

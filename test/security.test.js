@@ -8,10 +8,12 @@ test('every method on every family address: nothing beyond the role', async t =>
   const h = await (await start(t)).household(), F = `/families/${h.id}`, {id: invite} = await h.creator.ok('POST', F + '/invites', {role: 'viewer'});
   await h.creator.upload(h.id, 'pic', 'abc');
   const body = JSON.stringify({name: 'Blum', role: 'editor', base: 1, userId: h.editor.user.id, password: PASSWORD, ids: ['pic'], files: [{id: 'new', size: 1}]});
-  const read = ['GET /state', 'GET /members', 'POST /urls'], allowed = {owner: [], stranger: [], viewer: read, editor: [...read, 'POST /changes', 'POST /uploads']};
+  const read = ['GET /state', 'GET /members', 'POST /urls'], write = [...read, 'POST /changes', 'POST /uploads'];
+  /* The admin on the creator and with made-up ids: only what is really theirs answers */
+  const allowed = {owner: [], stranger: [], viewer: read, editor: write, admin: [...write, 'POST /invites', 'DELETE /invites/' + invite, 'POST /requests/' + h.stranger.user.id]};
   for (const who of Object.keys(allowed)) {
     const done = [];
-    for (const at of ['', '/', '/state', '/changes', '/members', '/handover', '/invites', '/invites/' + invite, '/members/' + h.creator.user.id, '/uploads', '/urls', '/files/pic', '%2Fstate', '/state/', '//state', '/x/../state%00'])
+    for (const at of ['', '/', '/state', '/changes', '/members', '/handover', '/invites', '/invites/' + invite, '/members/' + h.creator.user.id, '/code', '/offers', '/offers/' + h.stranger.user.id, '/requests', '/requests/' + h.stranger.user.id, '/uploads', '/urls', '/files/pic', '%2Fstate', '/state/', '//state', '/x/../state%00'])
       for (const method of ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']) {
         const r = await h[who].raw(method, F + at, method === 'GET' || method === 'HEAD' ? {} : {body, headers: JSON_TYPE}); await r.arrayBuffer();
         if (![403, 404].includes(r.status)) done.push(`${method} ${at}`);
@@ -24,7 +26,7 @@ test('every method on every family address: nothing beyond the role', async t =>
 test('races: one invitation, one creator, no change after removal', async t => {
   const site = await start(t), h = await site.household(), F = `/families/${h.id}`, other = await site.person('Otto'), {token} = await h.creator.ok('POST', F + '/invites', {role: 'editor'});
   assert.deepEqual((await Promise.all([h.stranger, other].map(c => c.call('POST', '/invites/accept', {token})))).map(r => r.status).sort(), [200, 410]);
-  assert.deepEqual((await Promise.all([1, 2, 3].map(() => h.creator.call('POST', '/families', {name: 'Neu'})))).map(r => r.status), [201, 201, 201]);
+  assert.deepEqual((await Promise.all([1, 2, 3].map(() => h.creator.call('POST', '/families', {name: 'Neu'})))).map(r => r.status).sort(), [201, 201, 409], 'three families at most, and there is one');
   const all = await Promise.all([h.editor, h.viewer].map(c => h.creator.call('POST', F + '/handover', {userId: c.user.id, password: PASSWORD})));
   assert.deepEqual(all.map(r => r.status).sort(), [200, 403]); assert.equal((await site.sql`SELECT 1 FROM app.members WHERE role = 'creator' AND family = ${h.id}`).length, 1);
   /* The family is held while someone is removed: a change that waits for it must notice */

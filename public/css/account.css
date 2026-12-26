@@ -15,6 +15,7 @@
 .acc-field+.acc-error+.acc-wide{margin-top:6px}
 .acc-link{min-height:44px;padding:0;border:0;background:none;color:var(--link);font-weight:500;text-decoration:underline;text-underline-offset:3px;text-align:left}
 .acc-form+.acc-link{margin-top:8px}
+.acc-paper h3.acc-rule{margin-bottom:14px;font-size:22px}
 .acc-rule{border-top:1px solid var(--line);margin:22px 0 0;padding-top:18px}
 .acc-who{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;margin-top:12px;color:var(--ink-soft);font-size:16px}
 .acc-who span{overflow-wrap:anywhere}
@@ -44,6 +45,25 @@
 .acc-families b{display:block;font:700 21px/1.2 var(--title);overflow-wrap:break-word;hyphens:auto}
 .acc-families small{display:block;color:var(--ink-soft);font-size:16px;line-height:1.35}
 .acc-new{border-top:1px solid var(--line);padding-top:18px}
+/* The two ways to begin, and what waits for an answer */
+.acc-way{border-top:1px solid var(--line);margin-top:26px;padding-top:22px}
+.acc-way:first-child{border:0;margin:0;padding:0}
+.acc-families~.btn+.btn,.acc-families~.btn+.acc-way+.btn,.acc-way+.btn{margin-top:10px}
+.acc-way+.acc-way,.btn+.acc-way{margin-top:22px}
+.acc-asks{margin-bottom:22px}
+.acc-asks ul{list-style:none;margin:0;padding:0}
+.acc-asks li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.acc-asks li:last-child{border:0}
+.acc-members section:first-child h3{margin-top:0}
+.acc-hint{margin-top:10px;color:var(--ink-soft);font-size:16px;line-height:1.35}
+.acc-answer{display:flex;flex-wrap:wrap;gap:8px}
+.acc-answer select{width:auto;flex:1 1 auto}
+.acc-families .acc-news{color:var(--link);font-weight:700}
+.acc-find{display:flex;gap:10px}
+.acc-find input{flex:1}
+.acc-found{margin:4px 0 16px;padding:12px 16px;border-radius:8px;background:var(--panel);overflow-wrap:anywhere}
+.acc-found span{color:var(--ink-soft)}
+.acc-found b{margin-right:4px}
 /* Members */
 .acc-members ul{list-style:none;margin:0 0 16px;padding:0}
 .acc-members li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-height:60px;padding:8px 0;border-bottom:1px solid var(--line)}
@@ -66,10 +86,13 @@
 .acc-roles small{color:var(--ink-soft);font-size:15px;line-height:1.35}
 .acc-linkbox{margin-bottom:12px}
 .acc-linkbox>div{display:flex;gap:10px;margin-top:10px}
-.acc-linkbox .btn{flex:1}
+.acc-linkbox .btn{flex:1;white-space:nowrap;padding:8px 10px}
+.acc-linkbox>div{flex-wrap:wrap}
+.acc-code .acc-linkbox input{font-weight:700;font-size:20px;letter-spacing:.08em;text-align:center}
 .acc-own{margin:0;padding-left:20px;font-weight:700;overflow-wrap:anywhere}
 .acc-backup{margin-bottom:18px;padding:14px 16px;border-radius:8px;background:var(--panel)}
 .acc-backup .acc-text{margin-bottom:10px}
+@media(max-width:480px){.acc-members .acc-answer{width:100%}.acc-members .acc-answer select{flex-basis:100%}.acc-members .acc-answer .btn{flex:1}}
 @media(max-width:860px){
   .acc-page .backdrop svg{opacity:.14}
   .acc-scroll{display:block}

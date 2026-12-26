@@ -1,11 +1,11 @@
 import {auth} from './auth.js';
 import {defaults} from './config.js';
 import {connect, limiter} from './db.js';
-import {families, familyRoutes} from './families.js';
+import {PENDING, families, familyRoutes} from './families.js';
 import {fileStore} from './files.js';
 import {HttpError, answer, clientAddress, forbidden, notFound, readJson} from './http.js';
 
-const RANK = {viewer: 1, editor: 2, creator: 3};
+const RANK = {viewer: 1, editor: 2, admin: 3, creator: 4};
 
 /* → handler(request) → Response */
 export function createApp(options = {}) {
@@ -31,8 +31,9 @@ export function createApp(options = {}) {
       await account.identify(ctx, q);
       if (!route.open && !ctx.user) throw new HttpError(401, 'signed_out');
       if (!route.role) return;
-      ctx.family = await q.get('SELECT f.id, f.name, f.rev, m.role FROM app.members m JOIN app.families f ON f.id = m.family WHERE m.family = $1 AND m.account = $2', ctx.params.id, ctx.user.id);
+      ctx.family = await q.get(`SELECT f.id, f.name, f.rev, f.code, f.guest, m.role, ${PENDING} AS pending FROM app.members m JOIN app.families f ON f.id = m.family WHERE m.family = $1 AND m.account = $2`, ctx.params.id, ctx.user.id);
       if (!ctx.family) throw notFound();
+      ctx.family.runs = RANK[ctx.family.role] >= RANK.admin;
       if (RANK[ctx.family.role] < RANK[route.role]) throw forbidden();
     };
     ctx.locked = fn => db.tx(async q => { await q.get('SELECT 1 FROM app.families WHERE id = $1 FOR UPDATE', ctx.params.id); await ctx.allow(q); return fn(q); });
@@ -44,7 +45,7 @@ export function createApp(options = {}) {
   }
 
   function failed(e, request) {
-    if (e?.code === '23505') e = /email/.test(e.constraint_name) ? new HttpError(409, 'email_taken') : new HttpError(409, 'conflict');
+    if (e?.code === '23505') e = new HttpError(409, {users_email: 'email_taken', users_username: 'username_taken'}[e.constraint_name] ?? 'conflict');
     if (e?.code === '23503') e = notFound(); /* the family or account was deleted a moment ago */
     if (e instanceof HttpError) return answer(e.status, {error: e.code, ...e.extra}, e.headers);
     /* Only the kind of error: its details may quote names or emails */

@@ -29,10 +29,10 @@ FA.strings({
   'n.people.one': ['1 person', '1 Person'], 'n.people.many': ['{n} people', '{n} Personen'], 'n.files.one': ['1 file', '1 Datei'], 'n.files.many': ['{n} files', '{n} Dateien'],
   'cleared': ['The archive is empty now', 'Das Archiv ist jetzt leer'], 'renamed': ['Name changed', 'Name geändert'],
   'used': ['Files in this archive: {size}', 'Dateien in diesem Archiv: {size}'],
-  'space': ['Space used on this site, by all families: {used} of {max}', 'Belegter Speicher dieser Seite, alle Familien zusammen: {used} von {max}'],
+  'space': ['Space used: {used} of {max}', 'Belegter Speicher: {used} von {max}'],
   'err.offline': ['Not saved: there is no connection to the archive. Check your internet connection and try again.', 'Nicht gespeichert: Es gibt keine Verbindung zum Archiv. Prüfe deine Internetverbindung und versuch es noch einmal.'],
   'err.too_large': ['Not saved: the file is too large. Files can be up to {max}.', 'Nicht gespeichert: Die Datei ist zu groß. Erlaubt sind höchstens {max}.'],
-  'err.quota': ['Not saved: the storage space of this site is full. Delete large videos and photos you no longer need. The space is free again about an hour later.', 'Nicht gespeichert: Der Speicherplatz dieser Seite ist voll. Lösche große Videos und Fotos, die du nicht mehr brauchst. Etwa eine Stunde später ist der Platz wieder frei.'],
+  'err.quota': ['Not saved: there is no free space left for this family. Delete large videos and photos you no longer need. The space is free again about an hour later.', 'Nicht gespeichert: Für diese Familie ist kein Speicherplatz mehr frei. Lösche große Videos und Fotos, die du nicht mehr brauchst. Etwa eine Stunde später ist der Platz wieder frei.'],
   'err.forbidden': ['Not saved: you are no longer allowed to change this archive. Ask the person who created the family.', 'Nicht gespeichert: Du darfst dieses Archiv nicht mehr ändern. Frag die Person, die die Familie angelegt hat.'],
   'err.changed': ['Not saved: someone else changed this at the same time. Look at it again and repeat your change.', 'Nicht gespeichert: Jemand anderes hat das gerade geändert. Sieh es dir noch einmal an und wiederhole deine Änderung.'],
   'err.not_found': ['You no longer have access to this family.', 'Du hast keinen Zugriff mehr auf diese Familie.'],
@@ -43,6 +43,8 @@ FA.strings({
   'err.load': ['The archive could not be loaded. Check your internet connection and try again.', 'Das Archiv ließ sich nicht laden. Prüfe deine Internetverbindung und versuch es noch einmal.'],
   'offline': ['No connection. You may not see the latest changes.', 'Keine Verbindung. Neue Änderungen erscheinen hier vielleicht noch nicht.'], 'retry': ['Try again', 'Noch einmal versuchen'],
   'role.now.viewer': ['You can now only look at this archive.', 'Du kannst dieses Archiv jetzt nur noch ansehen.'], 'role.now.editor': ['You can now change this archive.', 'Du kannst dieses Archiv jetzt bearbeiten.'],
+  'role.now.admin': ['You are now an admin: you can also invite people and answer requests.', 'Du bist jetzt Admin: Du kannst auch Leute einladen und Anfragen beantworten.'],
+  'badge.one': ['1 waiting for an answer', '1 wartet auf Antwort'], 'badge.many': ['{n} waiting for an answer', '{n} warten auf Antwort'],
   'role.now.creator': ['This family is now yours to manage.', 'Du verwaltest diese Familie jetzt.'],
   'born.in': ['born {year}', 'geb. {year}'], 'died.in': ['died {year}', 'gest. {year}'],
 });
@@ -106,10 +108,13 @@ FA.api = async (method, path, body) => {
   if (data?.error === 'signed_out') { if (token() && token() !== mine) return FA.api(method, path, body); setToken(''); signedOut(); }
   throw fail(data?.error || 'server', r.status, data);
 };
-const nobody = () => ({user: null, families: [], config: FA.me?.config ?? {}});
+const nobody = () => ({user: null, families: [], offers: [], requests: [], config: FA.me?.config ?? {}});
 FA.me = nobody(); FA.family = null;
-FA.loadMe = async () => { const mine = token(); FA.me = await FA.api('GET', '/me'); if (!FA.me.user && mine === token()) setToken(''); return FA.me; };
-FA.canEdit = () => ['editor', 'creator'].includes(FA.family?.role); FA.isCreator = () => FA.family?.role === 'creator';
+/* An answer that was overtaken by a newer one is dropped. */
+let asks = 0, applied = 0, meAt = 0;
+FA.loadMe = async () => { const mine = token(), n = ++asks, me = await FA.api('GET', '/me'); if (n < applied) return FA.me; applied = n; meAt = Date.now(); FA.me = me; if (!FA.me.user && mine === token()) setToken(''); return FA.me; };
+/* Each role can do everything that the ones before it can: viewer, editor, admin, creator */
+FA.canEdit = () => ['editor', 'admin', 'creator'].includes(FA.family?.role); FA.isAdmin = () => ['admin', 'creator'].includes(FA.family?.role); FA.isCreator = () => FA.family?.role === 'creator';
 function signedOut() { if (!FA.me.user && !FA.family) return; FA.me = nobody(); FA.closeFamily(); FA.signedOut?.(); applyRoute(); }
 /* What to tell the person about an error of FA.change or FA.api. */
 FA.errorText = e => FA.t(dict.en['err.' + e.code] ? 'err.' + e.code : 'err.other', {max: FA.size(FA.me.config.maxFile || 0)});
@@ -119,12 +124,14 @@ const LAST = 'family-archive-last'; let rev = 0, timer = 0, polling = false, que
 const base = fam => '/families/' + fam.id;
 /* Reads the newest state. Resolves true if anything is different from before. */
 async function pull(fam, always, quiet) {
-  const a = await FA.api('GET', `${base(fam)}/state${always ? '' : `?since=${rev}&role=${fam.role}`}`);
+  const a = await FA.api('GET', `${base(fam)}/state${always ? '' : `?since=${rev}&role=${fam.role}${fam.pending === undefined ? '' : '&pending=' + fam.pending}`}`);
   if (FA.family !== fam) throw fail('closed'); if (!a) return false;
   rev = a.rev; FA.state = {...empty(), ...a.state}; for (const p of list(FA.state.people)) for (const k of FA.LISTS) p[k] ??= []; /* stored before there were lists */ fam.name = FA.tx(a.state.name);
-  const f = FA.me.families.find(f => f.id === fam.id); if (f) Object.assign(f, {name: fam.name, role: a.role});
+  const f = FA.me.families.find(f => f.id === fam.id); if (f) Object.assign(f, {name: fam.name, role: a.role}); FA.setPending(a.pending, fam);
   if (fam.role && a.role !== fam.role && !quiet) FA.toast(FA.t('role.now.' + a.role)); fam.role = a.role; return true;
 }
+/* How many people ask to join the family; undefined for those who do not decide about it */
+FA.setPending = (n, fam = FA.family) => { if (!fam) return; fam.pending = n; const f = FA.me.families.find(f => f.id === fam.id); if (f) f.pending = n; menuButton(); };
 /* Opens a family and shows it. Resolves false if that is not possible (the person has been told). */
 FA.openFamily = async id => {
   if (FA.family?.id !== id) FA.closeFamily();
@@ -149,7 +156,8 @@ const connection = ok => { document.getElementById('offline').hidden = ok; };
 /* Looks for changes made by others. Runs in the same queue as changes, so never in the middle of one. */
 function poll(quiet) {
   const fam = FA.family; if (!fam?.role || polling || document.hidden) return; polling = true;
-  queue = queue.then(async () => { try { if (FA.family !== fam) return; if (await pull(fam, false, quiet) && FA.route.view !== 'page') FA.render(); connection(true); }
+  queue = queue.then(async () => { try { if (FA.family !== fam) return; if (await pull(fam, false, quiet) && FA.route.view !== 'page') FA.render(); connection(true);
+      if (Date.now() - meAt > 120000) { await FA.loadMe(); menuButton(); } /* offers from other families */ }
     catch (e) { if (e.code === 'not_found') await lostAccess(fam); else if (e.code === 'offline') connection(FA.family !== fam); else if (e.code !== 'closed') console.warn(e); }
     finally { polling = false; } });
 }
@@ -351,10 +359,12 @@ FA.form = ({title, fields, onsave, saveLabel, extra = []}) => {
 };
 /* field('Label', inputNode, 'hint') */
 FA.field = (label, input, hint) => FA.el('label.field', {}, FA.el('span', {}, label), input, hint ? FA.el('small', {}, hint) : null);
-/* Action list in a sheet: [{icon, label, sub, danger, disabled, run}]; closes, then runs. */
+/* A small count of what waits for an answer; nothing for 0 */
+FA.badge = n => n ? FA.el('b.badge', {}, FA.el('span', {'aria-hidden': 'true'}, n > 99 ? '99+' : String(n)), FA.el('span.unseen', {}, ' ' + FA.tn('badge', n))) : null;
+/* Action list in a sheet: [{icon, label, sub, badge, danger, disabled, run}]; closes, then runs. */
 FA.actions = (title, actions, note) => {
   const d = FA.sheet({title, body: FA.el('div', {}, FA.el('div.menu-list', {}, actions.filter(Boolean).map(a =>
-    FA.el(a.danger ? 'button.danger' : 'button', {type: 'button', disabled: a.disabled, onclick: () => { d.close(); a.run(); }}, FA.icon(a.icon), FA.el('span', {}, a.label, a.sub ? FA.el('small', {}, a.sub) : null)))), note || null)});
+    FA.el(a.danger ? 'button.danger' : 'button', {type: 'button', disabled: a.disabled, onclick: () => { d.close(); a.run(); }}, FA.icon(a.icon), FA.el('span', {}, a.label, a.sub ? FA.el('small', {}, a.sub) : null), FA.badge(a.badge)))), note || null)});
   return d;
 };
 /* Toasts live in the top layer, inside the newest open dialog, so that they show above it. */
@@ -371,10 +381,10 @@ FA.route = {view: 'page', page: '', arg: '', person: null};
 FA.go = (name, arg) => { const h = '#' + name + (arg ? '-' + arg : ''); if (location.hash === h) applyRoute(); else location.hash = h; };
 /* FA.page('families', (root, arg) => ...) draws a page over the full width, without the navigation of a family. */
 const pages = {}; FA.page = (name, draw) => { pages[name] = draw; };
-const OPEN = ['welcome', 'invite', 'reset']; /* work without signing in */
+const OPEN = ['welcome', 'signup', 'start', 'invite', 'reset']; /* work without signing in */
 function readRoute() { const h = location.hash.slice(1), [, name, arg = ''] = h.match(/^([a-z]+)(?:-(.*))?$/s) || [], page = (page, arg = '') => ({view: 'page', page, arg, person: null});
   if (name === 'invite' || name === 'reset' || name === 'start') return page(name, arg);
-  if (!FA.me.user) return page('welcome');
+  if (!FA.me.user) return page(name === 'signup' ? name : 'welcome');
   if (Object.hasOwn(pages, name) && !OPEN.includes(name)) return page(name, arg);
   if (!FA.family) return page('families');
   if (h.startsWith('person-') && FA.person(h.slice(7))) return {view: 'person', person: h.slice(7), page: '', arg: ''};
@@ -399,7 +409,7 @@ FA.render = () => {
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = FA.t(e.dataset.t);
   for (const a of document.querySelectorAll('[data-nav]')) (a.dataset.nav === (v === 'media' ? 'media' : 'tree')) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === FA.lang);
-  const m = document.getElementById('menu-button'); m.setAttribute('aria-label', FA.t('menu')); if (!m.firstChild) m.append(FA.icon('menu')); m.hidden = !menu().length;
+  menuButton();
   for (const k in show) { const root = document.getElementById('view-' + k); root.hidden = !show[k]; if (show[k]) k === 'page' ? pages[FA.route.page]?.(root, FA.route.arg) : views[k]?.(root); }
   /* No open family (signed out, removed, or not chosen yet): nothing of the last one stays behind in the hidden views. */
   if (!FA.family) for (const k of ['tree', 'person', 'media']) { const root = document.getElementById('view-' + k); if (root.firstChild) k === 'tree' ? views.tree(root) : root.replaceChildren(); }
@@ -415,6 +425,11 @@ FA.menuItems = [
   () => inArchive() && FA.isCreator() ? {order: 12, icon: 'edit', label: FA.t('menu.rename'), run: rename} : null,
   () => inArchive() && FA.isCreator() && list(FA.state.people).length + list(FA.state.items).length ? {order: 90, icon: 'trash', danger: true, label: FA.t('menu.clear'), sub: FA.t('menu.clear.sub'), run: clear} : null,
 ];
+/* The count on the button: requests to the open family and offers to the person. The page of the families shows both itself. */
+function menuButton() {
+  const m = document.getElementById('menu-button'), items = menu(), n = inArchive() ? items.reduce((n, i) => n + (i.badge || 0), 0) : 0;
+  m.setAttribute('aria-label', FA.t('menu') + (n ? ', ' + FA.tn('badge', n) : '')); m.replaceChildren(FA.icon('menu'), ...n ? [FA.badge(n)] : []); m.hidden = !items.length;
+}
 const menu = () => FA.menuItems.map(f => f()).filter(Boolean).sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
 function rename() {
   const fam = FA.family; FA.form({title: FA.t('menu.rename'), fields: [FA.field(FA.t('archive.name'), FA.el('input', {name: 'name', value: fam.name, maxLength: 80, required: true, autocomplete: 'off'}))], onsave: async v => {
@@ -431,7 +446,7 @@ document.getElementById('menu-button').addEventListener('click', () => {
   const used = list(FA.state.items).reduce((n, i) => n + (i.size || 0), 0);
   const note = inArchive() && FA.el('p', {style: 'color:var(--ink-soft);margin-top:14px'}, FA.t('used', {size: FA.size(used)}));
   FA.actions(FA.t('menu'), menu(), note);
-  if (note && FA.isCreator()) FA.api('GET', '/space').then(s => note.append(FA.el('br'), FA.t('space', {used: FA.size(s.used), max: FA.size(s.max)}))).catch(e => console.warn(e));
+  if (note && FA.isCreator()) FA.api('GET', '/space?family=' + FA.family.id).then(s => note.append(FA.el('br'), FA.t('space', {used: FA.size(s.used), max: FA.size(s.max)}))).catch(e => console.warn(e));
 });
 
 /* ---------- start ---------- */
@@ -442,6 +457,6 @@ FA.boot = async () => {
   try { await FA.loadMe(); }
   catch (e) { console.warn(e); const root = document.getElementById('view-page'); root.hidden = false;
     root.replaceChildren(FA.el('div.no-start', {}, FA.el('p', {}, FA.t('err.load')), FA.el('button.btn.main', {type: 'button', onclick: () => { root.replaceChildren(); FA.boot(); }}, FA.t('retry')))); return; }
-  ready = true; if (FA.me.user && !/^#(invite|reset|start)-/.test(location.hash) && !Object.hasOwn(pages, location.hash.slice(1))) FA.home(); else applyRoute();
+  ready = true; if (FA.me.user && !/^#(invite|reset|start)-/.test(location.hash) && (OPEN.includes(location.hash.slice(1)) || !Object.hasOwn(pages, location.hash.slice(1)))) FA.home(); else applyRoute();
 };
 })();

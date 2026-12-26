@@ -29,6 +29,9 @@ export function line(value, field, {min = 1, max = 100} = {}) {
   return text;
 }
 
+/* Typed with or without @, in any case. Only ASCII: some other letters turn into ASCII ones in lower case. undefined: cannot be a username */
+export const readUsername = value => typeof value === 'string' && /^\s*@?[A-Za-z0-9][A-Za-z0-9._-]{2,29}\s*$/.test(value) ? value.trim().replace(/^@/, '').toLowerCase() : undefined;
+
 /* Assumption: every request reaches the function through Cloudflare, which overwrites cf-connecting-ip, whatever the caller sent.
    Without it, the last entry of x-forwarded-for counts: proxies append, so earlier entries can be made up by the caller. If a later proxy
    appended its own address, everybody shares one limit, which is a nuisance but not a hole. */

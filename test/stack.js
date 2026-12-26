@@ -2,7 +2,7 @@
    requests as the real ones (checked against storage-js 2.121). `node test/stack.js` runs it with the page, for the browser tests or to try things out. */
 import {createHmac, randomBytes} from 'node:crypto';
 import {spawn, execFileSync} from 'node:child_process';
-import {chownSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {chownSync, mkdtempSync, readFileSync, readdirSync, rmSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import http from 'node:http';
 import {tmpdir} from 'node:os';
@@ -15,11 +15,14 @@ const said = (child, pattern) => new Promise((ok, no) => { let out = ''; const r
   child.stdout.on('data', read); child.stderr.on('data', read); child.on('exit', code => no(new Error(`Ended with ${code}: ${out}`))); });
 
 /* ---------- Postgres ---------- */
-const STORAGE = `CREATE ROLE anon; CREATE ROLE authenticated; CREATE SCHEMA storage;
+const STORAGE = `CREATE SCHEMA storage;
   CREATE TABLE storage.buckets (id text PRIMARY KEY, name text NOT NULL UNIQUE, public boolean DEFAULT false, file_size_limit bigint, allowed_mime_types text[], created_at timestamptz DEFAULT now());
   CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text REFERENCES storage.buckets, name text, metadata jsonb, created_at timestamptz DEFAULT now(), UNIQUE (bucket_id, name));
   ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY; GRANT USAGE ON SCHEMA storage TO anon, authenticated; GRANT ALL ON ALL TABLES IN SCHEMA storage TO anon, authenticated;`;
+export const MIGRATIONS = readdirSync(path.join(root, 'supabase/migrations')).sort(), migration = file => readFileSync(path.join(root, 'supabase/migrations', file), 'utf8');
 let cluster;
+/* An empty database with the storage schema and nothing of ours, for testing the migrations themselves */
+export async function bareDatabase() { const pg = await (cluster ??= startPostgres()), name = 'bare' + ++pg.n; await pg.admin.unsafe(`CREATE DATABASE ${name} TEMPLATE plain`); return connect(pg.url(name)); }
 const connect = url => postgres(url, {max: 1, onnotice() {}});
 async function startPostgres() {
   const dir = mkdtempSync(path.join(tmpdir(), 'archive-pg-'));
@@ -31,8 +34,9 @@ async function startPostgres() {
   const child = spawn(path.join(BIN, 'postgres'), ['-D', dir + '/data', '-p', port, '-k', dir, '-c', 'listen_addresses=127.0.0.1', '-c', 'fsync=off', '-c', 'max_connections=200'], {...who, cwd: dir, stdio: 'pipe'});
   process.on('exit', () => { child.kill('SIGKILL'); rmSync(dir, {recursive: true, force: true, maxRetries: 5}); });
   await said(child, /ready to accept connections/); child.stdout.resume(); child.stderr.resume();
-  const url = name => `postgresql://postgres@127.0.0.1:${port}/${name}`, admin = connect(url('postgres')); await admin.unsafe('CREATE DATABASE base');
-  const base = connect(url('base')); await base.unsafe(STORAGE); await base.unsafe(readFileSync(path.join(root, 'supabase/migrations/0001_init.sql'), 'utf8')).simple(); await base.end();
+  const url = name => `postgresql://postgres@127.0.0.1:${port}/${name}`, admin = connect(url('postgres')); await admin.unsafe('CREATE ROLE anon; CREATE ROLE authenticated').simple(); await admin.unsafe('CREATE DATABASE plain');
+  const plain = connect(url('plain')); await plain.unsafe(STORAGE).simple(); await plain.end(); await admin.unsafe('CREATE DATABASE base TEMPLATE plain');
+  const base = connect(url('base')); for (const file of MIGRATIONS) await base.unsafe(migration(file)).simple(); await base.end();
   child.unref(); for (const s of [child.stdout, child.stderr]) s.unref();
   return {admin, url, n: 0, async stop() { await admin.end(); await new Promise(done => { child.ref(); child.once('exit', done); child.kill('SIGINT'); }); }};
 }
@@ -113,7 +117,7 @@ export function pageServer(api) {
 }
 
 if (process.argv[1] === import.meta.filename) {
-  const many = Object.fromEntries(['hash', 'login', 'loginEmail', 'password', 'signup', 'reset', 'look', 'link'].map(k => [k, [100000, 60]]));
+  const many = Object.fromEntries(['hash', 'login', 'loginEmail', 'password', 'signup', 'reset', 'look', 'link', 'find', 'findIp', 'request', 'requestIp'].map(k => [k, [100000, 60]]));
   const site = await startStack({config: {dev: true, signups: process.env.SIGNUPS || 'invite', limits: many}}), page = pageServer(site.api);
   console.log(`Family archive: http://127.0.0.1:${await listen(page)}/family-archive/ (Supabase stand-in at ${site.base}/)`);
   for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => process.exit(0));

@@ -1,7 +1,7 @@
 import {test as base, expect, PASSWORD, button, card, choose, fillAccount, fixture, household, inviteLink, joinAs, menu, toast} from './helper.js';
 import {pageServer, startStack, stopPostgres} from '../stack.js';
 
-/* A site of its own, where new accounts need an invitation and the first person is the owner */
+/* A site of its own, where the first person is the owner */
 const test = base.extend({
   stack: async ({}, use) => {
     const stack = await startStack({config: {dev: true, quota: 200_000}}), page = pageServer(stack.api); await new Promise(done => page.listen(0, '127.0.0.1', done));
@@ -11,12 +11,13 @@ const test = base.extend({
   site: async ({stack}, use) => use(stack.page),
 });
 
-test('the owner helps someone sign in again, and new accounts need an invitation', async ({open}) => {
+test('the owner helps someone sign in again, and can stop new sign-ups', async ({open}) => {
   const owner = await open(), late = await open(); await household(owner);
-  await late.reload(); await late.locator('.acc-tabs button').nth(1).click(); await expect(late.locator('.acc-paper')).toContainText('You need an invitation');
+  await expect(button(late, 'Create account')).toBeVisible(); await menu(owner, 'Stop new sign-ups'); await expect(toast(owner)).toHaveText('Only people with an invitation can sign up now');
+  await late.goto('#signup'); await late.reload(); await expect(late.locator('.acc-paper')).toContainText('You need an invitation');
   const viewer = await joinAs(open, await inviteLink(owner, 'viewer'), 'Vera'), email = await viewer.evaluate(() => FA.me.user.email);
   await viewer.locator('#menu-button').click(); await expect(viewer.locator('.menu-list')).not.toContainText('Help someone'); await expect(viewer.locator('dialog')).not.toContainText('Space used'); await viewer.keyboard.press('Escape');
-  await late.locator('.acc-tabs button').nth(0).click(); await button(late, 'Forgot your password?').click(); await expect(late.locator('.acc-paper')).toContainText('Ask the person who runs this site');
+  await button(late, 'Sign in').click(); await button(late, 'Forgot your password?').click(); await expect(late.locator('.acc-paper')).toContainText('Ask the person who runs this site');
   owner.expected.push(404); await menu(owner, 'Help someone sign in again');
   await owner.locator('dialog [name=email]').fill('nobody@example.org'); await button(owner, 'Create link').click(); await expect(owner.locator('dialog')).toContainText('There is no account with this email.');
   await owner.locator('dialog [name=email]').fill(email); await button(owner, 'Create link').click();
@@ -33,7 +34,7 @@ test('expired addresses are renewed, copies can be saved, and a full site says s
   stack.expireLinks(); await page.evaluate(() => caches?.keys()); await page.context().newCDPSession(page).then(c => c.send('Network.clearBrowserCache')); await page.reload(); await shown(); expect(await photo.evaluate(i => i.src)).not.toBe(before);
   await page.locator('#view-person .media-photo').click(); await expect(page.locator('.media-big')).toBeVisible();
   const saved = page.waitForEvent('download'); await button(page, 'Save a copy').click(); expect((await saved).suggestedFilename()).toBe('photo.jpg'); await page.keyboard.press('Escape');
-  await page.locator('#menu-button').click(); await expect(page.locator('dialog')).toContainText(/Space used on this site, by all families: \d+ KB of 200 KB/); await page.keyboard.press('Escape');
-  await choose(page, button(page.locator('#view-person'), 'Add documents'), {name: 'big.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(199_000)}); await expect(toast(page)).toContainText('the storage space of this site is full');
+  await page.locator('#menu-button').click(); await expect(page.locator('dialog')).toContainText(/Space used: \d+ KB of 200 KB/); await page.keyboard.press('Escape');
+  await choose(page, button(page.locator('#view-person'), 'Add documents'), {name: 'big.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(199_000)}); await expect(toast(page)).toContainText('there is no free space left for this family');
   await choose(page, button(page.locator('#view-person'), 'Add documents'), {name: 'huge.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(50_000_001)}); await expect(toast(page)).toContainText('50 MB');
 });

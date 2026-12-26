@@ -6,6 +6,7 @@ export const PASSWORD = 'linden fern harbour';
 export const fixture = name => fileURLToPath(new URL('./fixtures/' + name, import.meta.url));
 let nth = 0;
 const unique = () => `${process.pid}-${Date.now().toString(36)}-${nth++}`;
+export const newUsername = name => `${name.toLowerCase()}-${unique()}`.slice(0, 30);
 export const newEmail = name => `${name.toLowerCase()}-${unique()}@example.org`;
 
 /* open(options) → a page in its own browser context, like another person on another device.
@@ -34,11 +35,11 @@ export const toast = page => page.locator('.toast');
 export const menu = async (page, name) => { await page.locator('#menu-button').click(); await page.locator('.menu-list button', {hasText: name}).click(); };
 
 export async function fillAccount(page, name, email = newEmail(name)) {
-  await page.locator('[name=name]').fill(name); await page.locator('[name=email]').fill(email); await page.locator('[name=password]').fill(PASSWORD);
+  await page.locator('[name=name]').fill(name); await page.locator('[name=username]').fill(newUsername(name)); await page.locator('[name=email]').fill(email); await page.locator('[name=password]').fill(PASSWORD);
   await page.locator('.acc-paper [type=submit]').click(); return email;
 }
-export async function signUp(page, name) { await page.locator('.acc-tabs button').nth(1).click(); const email = await fillAccount(page, name); await expect(page.locator('.acc-page-families')).toBeVisible(); return email; }
-export async function startFamily(page, name) { await page.locator('.acc-paper [name=name]').fill(name); await page.locator('.acc-paper [type=submit]').click(); await expect(page.locator('.tree-empty h2')).toBeVisible(); }
+export async function signUp(page, name) { await page.locator('.acc-page-welcome .btn.main').click(); await expect(page.locator('.acc-page-signup')).toBeVisible(); const email = await fillAccount(page, name); await expect(page.locator('.acc-page-families')).toBeVisible(); return email; }
+export async function startFamily(page, name) { const form = page.locator('.acc-form', {has: page.locator('[name=name]')}); await form.locator('[name=name]').fill(name); await form.locator('[type=submit]').click(); await expect(page.locator('.tree-empty h2')).toBeVisible(); }
 
 /* The open form: {first: 'Karl', born: '1950'} */
 export async function fillForm(page, values) { for (const k in values) await page.locator(`dialog [name=${k}]`).fill(values[k]); await page.locator('dialog [data-save]').click(); await expect(page.locator('dialog[open]')).toHaveCount(0); }
@@ -47,8 +48,8 @@ export async function firstPerson(page, values) { await page.locator('.tree-empt
 export async function household(page, name = 'Berg', first = 'Ida') { const email = await signUp(page, 'Clara'); await startFamily(page, name); await firstPerson(page, {first, last: name}); return email; }
 
 export async function inviteLink(page, role) {
-  await menu(page, 'Family members'); await button(page, 'Invite someone').click(); await page.locator(`dialog [value=${role}]`).check();
-  await button(page, 'Create link').click(); const link = await page.getByLabel('Invitation link').inputValue();
+  await menu(page, 'Family members'); await button(page, 'Add someone').click(); await button(page, 'By link').click(); await page.locator(`dialog input[value=${role}]`).check();
+  await button(page, 'Create link').click(); const link = await page.getByLabel('Invitation link', {exact: true}).inputValue();
   await button(page, 'Done').click(); await page.locator('dialog[open] .sheet-head .icon-btn').click(); return link;
 }
 /* Opens the link as a new person and creates an account on the invitation page */
@@ -58,3 +59,6 @@ export async function choose(page, trigger, file) { const chooser = page.waitFor
 /* A change sent straight to the server, past the page. → status code */
 export const send = (page, method, path, body) => page.evaluate(async ([method, path, body]) =>
   (await fetch(`${FA_CONFIG.api}/families/${FA.family.id}${path}`, {method, headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('family-archive-token')}, ...(body && {body: JSON.stringify(body)})})).status, [method, path, body]);
+export const username = page => page.evaluate(() => FA.me.user.username);
+/* Looks for news now instead of at the next poll */
+export const refresh = page => page.evaluate(() => dispatchEvent(new Event('focus')));

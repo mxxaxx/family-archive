@@ -4,7 +4,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {startStack, stopPostgres} from './stack.js';
 
 export const PASSWORD = 'correct horse battery', ORIGIN = 'https://mxxaxx.github.io';
-const many = Object.fromEntries(['login', 'loginEmail', 'password', 'signup', 'reset', 'look', 'link'].map(k => [k, [1000, 60]]));
+const many = Object.fromEntries(['login', 'loginEmail', 'password', 'signup', 'reset', 'look', 'link', 'find', 'findIp', 'request', 'requestIp'].map(k => [k, [1000, 60]]));
 after(stopPostgres);
 export const until = async (check, what) => { for (let i = 0; i < 400; i++) { if (await check()) return; await wait(10); } assert.fail('never happened: ' + what); };
 
@@ -36,7 +36,7 @@ export async function start(t, config = {}, more = {}) {
   async function person(name, extra = {}) {
     const c = client();
     c.email = name.toLowerCase() + '@example.org';
-    c.user = (await c.ok('POST', '/signup', {name, email: c.email, password: PASSWORD, ...extra})).user;
+    c.user = (await c.ok('POST', '/signup', {name, username: name, email: c.email, password: PASSWORD, ...extra})).user;
     return c;
   }
   async function join(creator, family, who, role) {
@@ -44,10 +44,11 @@ export async function start(t, config = {}, more = {}) {
     await who.ok('POST', '/invites/accept', {token});
     return who;
   }
-  /* A family with one person per role. The owner of the site is none of them, so that nothing works only because of that. */
+  /* A family with one person per role, and a stranger. The owner of the site is none of them, so that nothing works only because of that. */
   async function household() {
     const owner = await person('Olga'), creator = await person('Clara'), {family} = await creator.ok('POST', '/families', {name: 'Blum'});
-    return {id: family.id, owner, creator, editor: await join(creator, family.id, await person('Emil'), 'editor'), viewer: await join(creator, family.id, await person('Vera'), 'viewer'), stranger: await person('Stefan')};
+    const admin = await join(creator, family.id, await person('Adam'), 'editor'); await creator.ok('PATCH', `/families/${family.id}/members/${admin.user.id}`, {role: 'admin'});
+    return {id: family.id, owner, creator, admin, editor: await join(creator, family.id, await person('Emil'), 'editor'), viewer: await join(creator, family.id, await person('Vera'), 'viewer'), stranger: await person('Stefan')};
   }
   /* Makes the hourly clean-up due and waits until it has run */
   async function sweep() {
