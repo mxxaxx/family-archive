@@ -1,18 +1,18 @@
 /* Look: a herbarium sheet. Pressed plants on quiet paper, moss green as the only strong colour. */
 :root{color-scheme:light dark;
-  --ground:light-dark(#eceee7,#151a16);      /* behind the tree and the account pages */
-  --ground-ink:light-dark(#28322b,#e6ebe4);
-  --ground-soft:light-dark(#586359,#a9b5aa);
-  --twig:light-dark(#a3b09f,#5b6c60);        /* lines of the tree */
-  --leaf:light-dark(#7d9880,#7f9c86);        /* leaves and plants */
-  --bar:light-dark(#fafbf8,#1b211c);         /* header */
-  --bg:light-dark(#fdfdfb,#1b211c);
-  --panel:light-dark(#f1f3ed,#252d27);
-  --ink:light-dark(#28322b,#e6ebe4);
-  --ink-soft:light-dark(#5b675d,#a9b5aa);
-  --line:light-dark(#dce1d8,#39443b);
-  --link:light-dark(#3c6049,#a5cbb1);
-  --accent:light-dark(#46674f,#8fb59b);      /* moss: selection and the one main action. Text on it: --on-accent */
+  --ground:light-dark(#f4f7ed,#1b231d);      /* behind the tree and the account pages */
+  --ground-ink:light-dark(#223028,#edf3ea);
+  --ground-soft:light-dark(#51604f,#b4c3b5);
+  --twig:light-dark(#a0b896,#688070);        /* lines of the tree */
+  --leaf:light-dark(#76a87b,#8dba95);        /* leaves and plants */
+  --bar:light-dark(#fefffb,#222b24);         /* header */
+  --bg:light-dark(#ffffff,#222b24);
+  --panel:light-dark(#f3f7ec,#2d3830);
+  --ink:light-dark(#223028,#edf3ea);
+  --ink-soft:light-dark(#536351,#b4c3b5);
+  --line:light-dark(#d9e3d0,#445348);
+  --link:light-dark(#2c6b44,#abdcb9);
+  --accent:light-dark(#3b7a50,#97cda6);      /* moss: selection and the one main action. Text on it: --on-accent */
   --on-accent:light-dark(#fff,#111b14);
   --danger:light-dark(#a3392d,#efa398);
   --dark:#1a201b;--dark-panel:#232b25;--on-dark:#eef1ec;--on-dark-soft:#b5c0b6;   /* viewer and messages, same in both themes */

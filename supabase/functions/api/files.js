@@ -31,7 +31,7 @@ export function fileStore({config, db}) {
   }
   /* Only where space is short, so that guests cannot cut short the time for Undo of others */
   const short = {family: 'family = $2', guests: '$2::text IS NOT NULL AND family IN (SELECT id FROM app.families WHERE guest)', site: '$2::text IS NOT NULL'};
-  const dropOrphans = async (where, family) => { if (await db.run(`DELETE FROM app.files WHERE orphaned < now() - $1::int * interval '1 second' AND ${short[where]}`, config.orphanMin, family)) await dropStrays(); };
+  const dropOrphans = async (where, family) => { await db.run(`DELETE FROM app.files WHERE orphaned < now() - $1::int * interval '1 second' AND ${short[where]}`, config.orphanMin, family); await dropStrays(); };
 
   /* {files: [{id, size, type}]} → {urls: {id: address for PUT, or null if the file is already there}} */
   async function uploads(ctx) {
@@ -49,10 +49,11 @@ export function fileStore({config, db}) {
       const {taken} = await q.get(`SELECT (${USED} + (SELECT coalesce(sum(size), 0) FROM app.files f WHERE asked > now() - $3::int * interval '1 second' AND NOT (family = $1 AND id IN ${LIST})
         AND NOT EXISTS (SELECT 1 FROM storage.objects o WHERE o.bucket_id = '${BUCKET}' AND o.name = f.family || '/' || f.id)))::float8 AS taken`, family, wanted, config.uploadTtl);
       if (missing.length && taken + size > config.quota) return 'site';
-      /* Families that the owner of the site did not create: what is stored, or announced and perhaps under way */
+      /* Families that the owner of the site did not create: what is stored, or announced and perhaps under way. Files that arrived after
+         their family was deleted count for all guests until they are gone, or deleting families would be a way around the share. */
       if (missing.length && ctx.family.guest) {
         const guest = await q.get(`SELECT coalesce(sum(n) FILTER (WHERE family = $1), 0)::float8 AS own, coalesce(sum(n), 0)::float8 AS every FROM (
-          SELECT split_part(o.name, '/', 1) AS family, (o.metadata->>'size')::bigint AS n FROM storage.objects o JOIN app.families g ON g.guest AND g.id = split_part(o.name, '/', 1) WHERE o.bucket_id = '${BUCKET}'
+          SELECT split_part(o.name, '/', 1) AS family, (o.metadata->>'size')::bigint AS n FROM storage.objects o LEFT JOIN app.families g ON g.id = split_part(o.name, '/', 1) WHERE o.bucket_id = '${BUCKET}' AND g.guest IS NOT FALSE
           UNION ALL SELECT f.family, f.size FROM app.files f JOIN app.families g ON g.guest AND g.id = f.family WHERE f.asked > now() - $3::int * interval '1 second' AND NOT (f.family = $1 AND f.id IN ${LIST})
             AND NOT EXISTS (SELECT 1 FROM storage.objects o WHERE o.bucket_id = '${BUCKET}' AND o.name = f.family || '/' || f.id)) x`, family, wanted, config.uploadTtl);
         if (guest.own + size > config.guestQuota) return 'family';
@@ -86,7 +87,7 @@ export function fileStore({config, db}) {
       'POST /families/:id/uploads': {role: 'editor', run: uploads},
       'POST /families/:id/urls': {role: 'viewer', run: urls},
       'GET /space': {async run(ctx) {
-        const id = ctx.url.searchParams.get('family') ?? '', own = await db.get("SELECT f.guest FROM app.members m JOIN app.families f ON f.id = m.family WHERE m.account = $1 AND m.role = 'creator' AND m.family = $2", ctx.user.id, id);
+        const id = (ctx.url.searchParams.get('family') ?? '').replaceAll('\0', ''), own = await db.get("SELECT f.guest FROM app.members m JOIN app.families f ON f.id = m.family WHERE m.account = $1 AND m.role = 'creator' AND m.family = $2", ctx.user.id, id);
         if (ctx.user.owner && !own?.guest) return {used: (await db.get(`SELECT ${USED}::float8 AS used`)).used, max: config.quota};
         if (!own) throw forbidden();
         return {used: (await db.get(`SELECT coalesce(sum((metadata->>'size')::bigint), 0)::float8 AS used FROM storage.objects WHERE bucket_id = '${BUCKET}' AND starts_with(name, $1)`, id + '/')).used, max: own.guest ? config.guestQuota : config.quota};

@@ -49,3 +49,27 @@ test('odd characters survive, and dates that only some browsers can read are ref
   await a.ok('POST', `/families/${id}/changes`, {base: 1, put: {people: {a: human('a', {bio: odd})}, items: {i: item('i'), j: item('j', {added: '2026-01-02'})}}});
   const {state} = await a.ok('GET', `/families/${id}/state`); assert.equal(state.people.a.bio, odd); assert.equal(state.name, 'O\'Blum "\\');
 });
+
+test('deleting families is no way around the space of guests', async t => {
+  const s = await start(t, {maxFile: 600, quota: 5000, guestQuota: 500, guestsQuota: 800}), [, b, c] = [await s.person('Olga'), await s.person('Berta'), await s.person('Carl')], late = [];
+  const make = async who => (await who.ok('POST', '/families', {name: 'Blum'})).family.id, mine = await make(c);
+  for (let i = 0; i < 3; i++) { const id = await make(b); late.push((await b.ask(id, ['x', 500])).urls.x); await b.ok('DELETE', '/families/' + id, {name: 'Blum'}); }
+  for (const url of late) assert.equal((await b.put(url, Buffer.alloc(500))).status, 200); /* the addresses outlive the family */
+  assert.equal(s.files.size, 3); assert.deepEqual(await c.upload(mine, 'y', Buffer.alloc(400)), [200]); assert.deepEqual([...s.files.keys()], [mine + '/y'], 'they are cleared as soon as space is short');
+  await c.fails(403, 'forbidden', 'GET', '/space?family=%00');
+});
+
+test('names that strangers show to others: visible, and turning no text around', async t => {
+  const {person} = await start(t), a = await person('Anna'), {family: {id}} = await a.ok('POST', '/families', {name: 'Blum'});
+  for (const name of ['\u200b', '\u202e', '\u3164', '\u2800 \u200d']) { await a.fails(400, 'invalid', 'PATCH', '/me', {name}); await a.fails(400, 'invalid', 'POST', '/families', {name}); await a.fails(400, 'invalid', 'PATCH', '/families/' + id, {name}); }
+  for (const [typed, kept] of [['\u202eannA\u202c', 'annA'], ['👩‍👧 Жанна', '👩‍👧 Жанна'], ['محمد', 'محمد'], ['<img src=x onerror=alert(1)>', '<img src=x onerror=alert(1)>']]) assert.equal((await a.ok('PATCH', '/me', {name: typed})).user.name, kept);
+  await a.ok('POST', `/families/${id}/invites`, {role: 'viewer', note: ''});
+});
+
+test('an admin whose role is taken while a request waits gets nothing done', async t => {
+  const s = await start(t), h = await s.household(), F = '/families/' + h.id, {admin} = h; await h.stranger.ok('POST', '/requests', {username: 'clara'});
+  for (const [method, at, body] of [['POST', '/invites', {role: 'editor'}], ['POST', '/offers', {username: 'olga', role: 'editor'}], ['POST', '/requests/' + h.stranger.user.id, {role: 'editor'}], ['DELETE', '/requests/' + h.stranger.user.id], ['PATCH', '/members/' + h.viewer.user.id, {role: 'editor'}], ['DELETE', '/members/' + h.viewer.user.id]]) {
+    let waiting; await s.sql.begin(async q => { await q`SELECT 1 FROM app.families WHERE id = ${h.id} FOR UPDATE`; waiting = admin.call(method, F + at, body); await new Promise(ok => setTimeout(ok, 150)); await q`UPDATE app.members SET role = 'editor' WHERE account = ${admin.user.id}`; });
+    assert.equal((await waiting).status, 403, method + at); await s.sql`UPDATE app.members SET role = 'admin' WHERE account = ${admin.user.id}`;
+  }
+});
