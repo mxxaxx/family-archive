@@ -1,0 +1,15 @@
+# One small request a day. It shows (by a failure mail) when the backend is down, and is use that helps to keep a free Supabase project from being paused.
+# GitHub switches scheduled jobs off after 60 days without a change in the repository; it sends a mail with a button to switch them on again.
+name: Daily check
+on:
+  schedule: [{cron: '17 5 * * *'}]
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  health:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          api=$(grep -oE "https://[a-z0-9]+\.supabase\.co/functions/v1/api" public/js/config.js) || { echo "No backend yet"; exit 0; }
+          curl --fail --show-error --silent --retry 3 --retry-delay 20 --max-time 60 "$api/health"

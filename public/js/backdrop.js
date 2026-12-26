@@ -1,5 +1,5 @@
-/* Plants for the blue ground, drawn by code: linden (the German family-tree tree), fern, wild carrot and a fine alga.
-   Every shape is a translucent silhouette, so overlaps turn paler, as in a contact print. The drawing is the same every time. */
+/* Pressed plants behind the tree, drawn by code: linden (the German family-tree tree) and fern.
+   Every shape is a translucent silhouette, so overlaps turn paler, as on a herbarium sheet. The drawing is the same every time. */
 (() => {
 const FA = window.FA;
 /* ---------- small geometry kit ---------- */
@@ -47,12 +47,11 @@ function leaf(bend, lop, teeth, ladder, saw = 1) {
   return {outline, main, side: side2, fine};
 }
 const leafDefs = (id, L) => `<path id="${id}o" d="${L.outline}"/><g id="${id}v" class="plant-line"><path d="${L.fine}" stroke-width=".35" stroke-opacity=".34"/><path d="${L.side}" stroke-width=".8" stroke-opacity=".5"/><path d="${L.main}" stroke-width="1.5" stroke-opacity=".62"/></g>`;
-/* A leaf on its stalk, from the twig at x y. soft: it did not lie flat, so its edge is blurred (stacked shapes, no filter) */
-function hangLeaf(id, x, y, deg, len, {stalk = .34, curl = 14, flat = 1, o = .3, soft} = {}) {
+/* A leaf on its stalk, from the twig at x y. */
+function hangLeaf(id, x, y, deg, len, {stalk = .34, curl = 14, flat = 1, o = .3} = {}) {
   const s = len / 106, [bx, by] = polar(x, y, deg - curl, len * stalk), [cx, cy] = polar(x, y, deg - curl * 2.4, len * stalk * .55);
   const pet = line(`M${P(x, y)}Q${P(cx, cy)} ${P(bx, by)}`, n(len * .017), Math.min(.75, o * 1.9));
   const u = extra => use(id + 'o', bx, by, deg, s, s * flat, extra);
-  if (soft) return `<g style="fill:var(--blue-mid)">` + [1.16, 1.1, 1.04, .98, .92, .86, .8].map(k => `<use href="#bd-s" fill-opacity="${o}" transform="translate(${P(bx, by)})rotate(${n(deg)})scale(${+(s * k).toFixed(3)})translate(${n(44 / k - 44)})"/>`).join('') + '</g>';
   return pet + u(` fill-opacity="${o}"`) + use(id + 'v', bx, by, deg, s, s * flat);
 }
 /* ---------- linden blossom: a pale strap-shaped bract, joined to the flower stalk along half its length ---------- */
@@ -74,7 +73,7 @@ function linden() {
   let wood = ''; for (let i = 0; i < 5; i++) { const [a, b] = [twig[i], twig[i + 1]], dx = b[0] - a[0], dy = b[1] - a[1]; wood += stem(a, [a[0] + dx * .33 - dy * .05, a[1] + dy * .33 + dx * .05], [a[0] + dx * .66 - dy * .05, a[1] + dy * .66 + dx * .05], b, 9 - i * 1.4, 7.6 - i * 1.4); }
   const bud = twig.slice(1).map(([x, y], i) => { const [p, q] = polar(x, y, i % 2 ? 250 : 60, 9 - i); return `M${P(x, y)}L${P(p, q)}`; }).join('');
   return `<svg class="backdrop-linden" viewBox="0 0 600 600"><defs>${defs}</defs>`
-    + hangLeaf('bd-2', 450, 60, 128, 230, {o: .1, soft: true, stalk: .1}) + hangLeaf('bd-1', 600, 150, 100, 250, {o: .12, soft: true, stalk: .2})
+    + ''
     + hangLeaf('bd-1', 548, 40, 74, 236, {o: .36}) + hangLeaf('bd-2', 450, 76, 196, 176, {o: .26, curl: -16, flat: .86})
     + hangLeaf('bd-2', 352, 128, 72, 188, {o: .3, curl: 12}) + hangLeaf('bd-1', 268, 200, 176, 152, {o: .26, curl: -18}) + hangLeaf('bd-2', 214, 276, 112, 138, {o: .26, stalk: .26, curl: 4, flat: .92})
     + fill(wood, .54) + line(bud, 7, .5) + use('bd-b', 450, 78, 98, 1.32) + use('bd-b', 268, 200, 82, .98, -.98) + '</svg>';
@@ -103,55 +102,9 @@ function fern() {
     + `<g fill-opacity=".33">${frond}</g>` + fill(stem([196, 740], [200, 670], [212, 620], [226, 560], 10, 8.4) + 'M' + out1.concat(in1).join('L') + 'z', .5) + line(hair, 1.3, .5) + '</svg>';
 }
 
-/* ---------- wild carrot: umbels of umbels on ribbed stalks, thread-like bracts, feathery leaves ---------- */
-function umbellet(id, k, r) { let ray = '', big = '', small = '';
-  for (let i = 0; i < k; i++) { const a = -90 + (i - (k - 1) / 2) * (190 / k) + rnd(-5, 5), l = r * rnd(.74, 1.05) * (1 - .12 * Math.abs(i / k - .5)), [x, y] = polar(0, 0, a, l), [cx, cy] = polar(0, 0, a * .6 - 36, l * .5); ray += `M0 0Q${P(cx, cy)} ${P(x, y)}`;
-    for (let j = 0; j < 5; j++) { const [u, v] = polar(x, y, j * 72 + a, 2.1); big += `M${P(u, v)}h0`; } small += `M${P(...polar(0, 0, a + 5, l * .66))}h0`; }
-  return `<g id="${id}">${line(ray, .55, .5)}${line(big, 2.7, .46)}${line(small, 2.4, .32)}</g>`; }
-function umbel(x, y, deg, R, rays) { let out = '', stalks = '', bracts = '';
-  for (let i = 0; i < rays; i++) { const u = (i + .5) / rays * 2 - 1, a = deg + u * 74 + rnd(-3, 3), l = R * (1 - .16 * u * u) * rnd(.86, 1.04), [p, q] = polar(x, y, a, l), [c, e] = polar(x, y, deg + u * 96, l * .5);
-    stalks += `M${P(x, y)}Q${P(c, e)} ${P(p, q)}`; out += use(i % 2 ? 'bd-u' : 'bd-w', p, q, a + 90, R / 118 * rnd(.88, 1.1)); }
-  for (let i = 0; i < 9; i++) { const a = deg + 180 + (i - 4) * 22, l = R * .3 * rnd(.8, 1.1), [p, q] = polar(x, y, a, l), [m, o] = polar(x, y, a, l * .5); bracts += `M${P(x, y)}L${P(p, q)}M${P(m, o)}L${P(...polar(m, o, a + 28, l * .42))}M${P(m, o)}L${P(...polar(m, o, a - 28, l * .42))}`; }
-  return line(stalks, n(R / 100), .46) + line(bracts, .9, .55) + out; }
-/* Feathery leaf: threads that divide three times */
-function feather(x, y, deg, len, depth, acc) { const bend = rnd(-7, 7), [ex, ey] = polar(x, y, deg + bend, len), [cx, cy] = polar(x, y, deg, len * .5); acc[depth] = (acc[depth] || '') + `M${P(x, y)}Q${P(cx, cy)} ${P(ex, ey)}`;
-  if (!depth) return acc; const k = depth > 1 ? 6 : 4; for (let i = 0; i < k; i++) { const t = .24 + .7 * i / k, p = quad([x, y], [cx, cy], [ex, ey], t); for (const s of [1, -1]) feather(p[0], p[1], deg + bend * t + s * (48 - 8 * t), len * (depth > 1 ? .5 : .4) * (1.05 - t * .72), depth - 1, acc); } return acc; }
-function carrot() {
-  seed = 1234;
-  const f = feather(371, 540, 203, 176, 2, []);
-  return `<svg class="backdrop-umbel" viewBox="0 0 500 700"><defs>${umbellet('bd-u', 13, 25)}${umbellet('bd-w', 11, 22)}</defs>`
-    + fill(stem([400, 740], [392, 560], [330, 420], [322, 262], 8, 3.6) + stem([388, 590], [420, 520], [446, 480], [452, 404], 5, 2.6) + stem([361, 508], [330, 450], [240, 440], [206, 398], 4, 2), .46)
-    + umbel(322, 262, -95, 152, 23) + umbel(452, 404, -82, 104, 17) + umbel(206, 398, -112, 66, 13)
-    + line(f[2], 2, .5) + line(f[1], 1.2, .45) + line(f[0], 1, .42) + '</svg>';
-}
-
-/* ---------- alga: a feathery red seaweed floated out in water. One plume is drawn and repeated on forking stems ---------- */
-function plume(id) { let axis = 'M0 0Q50 2 100 -12', a = '', b = '';
-  for (let i = 0; i < 17; i++) { const t = .06 + i / 18, x = 100 * t, y = 4 * t * (1 - t) - 12 * t * t, l = 36 * (1 - t) ** .75 * Math.min(1, .55 + t * 3);
-    for (const s of [1, -1]) { const g = s * (54 - 16 * t) + rnd(-5, 5), len = l * rnd(.8, 1.08), [ex, ey] = polar(x, y, g - s * 9, len), [cx, cy] = polar(x, y, g + s * 6, len * .5); a += `M${P(x, y)}Q${P(cx, cy)} ${P(ex, ey)}`;
-      for (let j = 1; j < len / 6; j++) { const q = quad([x, y], [cx, cy], [ex, ey], j * 6 / len), m = 1.5 + (len - j * 6) * .3; for (const k of [1, -1]) b += `M${P(...q)}L${P(...polar(q[0], q[1], g + k * 42, m))}`; } } }
-  return `<g id="${id}">${line(axis, 1.6, .42)}${line(a, .95, .38)}${line(b, .7, .34)}</g>`; }
-function alga() {
-  seed = 9; const w = [[], [], [], []]; let out = '';
-  const defs = plume('bd-a');
-  const grow = (x, y, deg, len, k) => { const turn = rnd(-14, 14), [ex, ey] = polar(x, y, deg + turn, len), [cx, cy] = polar(x, y, deg - turn, len * .5); w[k].push(`M${P(x, y)}Q${P(cx, cy)} ${P(ex, ey)}`);
-    const q = quad([x, y], [cx, cy], [ex, ey], .55), s = rnd() > .5 ? 1 : -1; if (k) out += use('bd-a', q[0], q[1], deg + s * 32, len / 100 * 1.1, s * len / 100 * .85);
-    if (k === 2) { out += use('bd-a', ex, ey, deg + turn, len / 100 * 1.75, s * len / 100 * 1.3); return; }
-    for (const f of [1, -1]) grow(ex, ey, deg + turn + f * rnd(15, 25), len * rnd(.74, .88), k + 1); };
-  for (const [d, l] of [[14, 118], [45, 128], [77, 112]]) grow(-30, -30, d, l, 0);
-  return `<svg class="backdrop-alga" viewBox="0 0 400 400"><defs>${defs}</defs>${[4.5, 3, 2].map((v, i) => line(w[i].join(''), v, .42)).join('')}${out}</svg>`;
-}
-
-/* ---------- brushed emulsion: the coating is a little deeper than the ground and runs out in bristle marks at the sides ---------- */
-function emulsion() {
-  seed = 5; const L = [], R = [];
-  for (let y = -4; y < 1010; y += rnd(3, 13)) { const swell = 16 * Math.sin(y / 47) + 11 * Math.sin(y / 19 + 2), x = 26 + swell + rnd(-13, 13), z = 974 + 14 * Math.sin(y / 58 + 1) + 10 * Math.sin(y / 23) + rnd(-13, 13); L.unshift(P(x, y)); R.push(P(z, y)); }
-  return `<svg class="backdrop-emulsion" viewBox="0 0 1000 1000" preserveAspectRatio="none">${fill('M' + L.concat(R).join('L') + 'z', .3)}</svg>`;
-}
-
 let art;
 const node = html => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
-FA.backdrop = () => { art ??= emulsion() + alga() + fern() + carrot() + linden(); const box = FA.el('div.backdrop', {'aria-hidden': 'true'}); box.append(node(art)); return box; };
+FA.backdrop = () => { art ??= fern() + linden(); const box = FA.el('div.backdrop', {'aria-hidden': 'true'}); box.append(node(art)); return box; };
 
 /* A linden twig in the text colour, for empty states. Size it with CSS width/height; 96px by default. */
 const sprigs = {leaf() {

@@ -38,7 +38,8 @@ create table app.files (
   asked timestamptz not null default now(), orphaned timestamptz, primary key (family, id));
 
 create table app.limits (key text primary key, count integer not null, until timestamptz not null);
-create table app.meta (one boolean primary key default true check (one), swept timestamptz not null default now());
+create table app.meta (one boolean primary key default true check (one), swept timestamptz not null default now(),
+  setup text); -- SHA-256 of the token in the link for the very first account (#start-TOKEN); if null, anyone can create that account
 insert into app.meta default values;
 
 do $$ declare t text; begin

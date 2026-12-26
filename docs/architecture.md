@@ -79,6 +79,9 @@ Text fields are a string or `{en, de}` (from old prototype backups). Ids match `
 Server rules: every reference exists (portrait may point to a missing item only if null: reject dangling), a person is a child in at most one couple, nobody is their own ancestor, no duplicates in lists, known fields only (unknown fields rejected), text lengths: bio and an item's notes 50 000, an entry's notes 5000, others 500. An item whose file was never uploaded is allowed (damaged backup entries). `families` with fewer than 2 people in total are allowed by the server.
 `name` comes from the account family and is changed only with PATCH, which does not change `rev`.
 
+## The first account
+The very first account owns the site. When deploying, put the SHA-256 (hex) of a random token into `app.meta.setup` and open `<page>#start-<token>`: only that link can then create it. If `setup` is null, whoever comes first gets it.
+
 ## Security rules
 - Passwords: scrypt (N=2^15, r=8, p=3, 16-byte salt), one at a time per running copy of the function, a few waiting (then 429). Sessions, invitations and reset links: 32 random bytes, base64url, only their SHA-256 is stored. Sessions last 60 days, renewed on use.
 - The page keeps its token in localStorage, which every page at `mxxaxx.github.io` can read: publish nothing there that is not trusted.

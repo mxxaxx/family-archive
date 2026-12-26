@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ORIGIN, PASSWORD, start, until} from './helper.js';
@@ -78,6 +79,15 @@ test('sign-up by invitation, after the very first account', async t => {
   await c.ok('POST', '/signup', {...body, invite: token});
   assert.deepEqual((await c.ok('GET', '/me')).families, []);
   assert.equal((await c.ok('POST', '/invites/accept', {token})).family.role, 'viewer');
+});
+
+test('a set-up link keeps the very first account for its owner', async t => {
+  const {sql, client} = await start(t, {signups: 'invite'}), c = client(), token = 'a'.repeat(43), who = {name: 'Anna', email: 'anna@example.org', password: 'correct horse battery'};
+  await sql`UPDATE app.meta SET setup = ${createHash('sha256').update(token).digest('hex')}`;
+  assert.equal((await c.ok('GET', '/me')).config.signups, 'invite');
+  await c.fails(403, 'signups_closed', 'POST', '/signup', who); await c.fails(403, 'signups_closed', 'POST', '/signup', {...who, invite: 'b'.repeat(43)});
+  assert.equal((await c.ok('POST', '/signup', {...who, invite: token})).user.owner, true);
+  await client().fails(403, 'signups_closed', 'POST', '/signup', {...who, email: 'ben@example.org', invite: token});
 });
 
 test('password links from the owner of the site', async t => {

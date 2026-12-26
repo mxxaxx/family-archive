@@ -2,8 +2,8 @@
 .backup-sheet{display:grid;gap:14px}
 .backup-sheet progress{appearance:none;width:100%;height:10px;border:0;border-radius:5px;background:var(--panel);overflow:hidden}
 .backup-sheet progress::-webkit-progress-bar{background:var(--panel)}
-.backup-sheet progress::-webkit-progress-value{background:var(--blue-mid)}
-.backup-sheet progress::-moz-progress-bar{background:var(--blue-mid)}
+.backup-sheet progress::-webkit-progress-value{background:var(--accent)}
+.backup-sheet progress::-moz-progress-bar{background:var(--accent)}
 .backup-soft{color:var(--ink-soft)}
 .backup-error{color:var(--danger);font-weight:500}
 .backup-name{overflow-wrap:anywhere;font-weight:700}

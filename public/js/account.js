@@ -27,6 +27,8 @@ FA.strings({
   'acc.e.expired': ['This link no longer works.', 'Dieser Link funktioniert nicht mehr.'],
   'acc.e.unknown': ['That did not work. The server reported a problem. Try again in a moment.', 'Das hat nicht geklappt. Der Server meldet ein Problem. Versuch es gleich noch einmal.'],
   /* welcome */
+  
+  'acc.start.title': ['Set up your family archive', 'Richte dein Familienarchiv ein'], 'acc.start.text': ['Your account comes first. It runs this site, and everyone else joins with an invitation from you.', 'Dein Konto kommt zuerst. Es verwaltet diese Seite, und alle anderen kommen mit einer Einladung von dir dazu.'],
   'acc.title': ['One place for your family’s photos, letters and stories', 'Ein Ort für die Fotos, Briefe und Geschichten deiner Familie'],
   'acc.about': ['Build the family tree together and add pictures, films and documents to each person. Only people invited to your family can see it here.',
     'Ihr baut den Stammbaum gemeinsam und legt zu jeder Person Bilder, Filme und Dokumente ab. Sehen können ihn hier nur Menschen, die zu deiner Familie eingeladen sind.'],
@@ -170,7 +172,7 @@ const formSheet = ({title, nodes, label, danger, check, submit, after, f = newFo
 const para = (...x) => el('p.acc-text', {}, ...x);
 const closeAll = () => document.querySelectorAll('dialog[open]').forEach(d => d.close());
 
-/* ---------- pages: print paper on the blue ground ---------- */
+/* ---------- pages: a sheet of paper on the quiet ground ---------- */
 const me = () => FA.me?.user, config = () => FA.me?.config || {}, families = () => FA.me?.families || [];
 const pages = {};
 /* draw(state, arg) returns {title, text: [nodes], paper: [nodes]}. The state lasts as long as the page and its argument stay. */
@@ -196,18 +198,18 @@ const reload = () => FA.loadMe(), inFamily = () => me() && FA.family && FA.route
 addEventListener('hashchange', () => { for (const k in pages) if (FA.route.page !== k) pages[k].s = pages[k].key = null; });
 
 /* Sign in, create an account, or read how to get a new password; also used inside an invitation. s: {mode, f}. */
-const authPanel = (p, {invite, done}) => {
+const authPanel = (p, {invite, setup, done}) => {
   const s = p.s, f = s.f, turn = mode => { s.focus = null; f.err = {}; p.redraw({mode}); p.node?.querySelector('.acc-paper input,.acc-paper h3')?.focus(); };
   const email = () => field(f, 'email', t('acc.email'), {type: 'email', inputMode: 'email', autocomplete: s.mode === 'up' ? 'email' : 'username', autocapitalize: 'none'});
   const back = el('button.acc-link', {type: 'button', onclick: () => turn('in')}, t('acc.back'));
   if (s.mode === 'forgot') return [el('h3', {tabIndex: -1}, t('acc.forgot')), para(t('acc.forgot.text')), invite ? para(t('acc.forgot.invite')) : null, back];
   const tab = (mode, label) => el('button', {type: 'button', 'aria-pressed': String(s.mode === mode), onclick: () => s.mode !== mode && turn(mode)}, label);
   const tabs = el('div.acc-tabs', {role: 'group', 'aria-label': t('acc.mode')}, tab('in', t('acc.signin')), tab('up', t('acc.signup')));
-  if (s.mode === 'up' && !invite && config().signups === 'invite') return [tabs, el('h3', {tabIndex: -1}, t('acc.closed.title')), para(t('acc.closed.text'))];
+  if (s.mode === 'up' && !invite && !setup && config().signups === 'invite') return [tabs, el('h3', {tabIndex: -1}, t('acc.closed.title')), para(t('acc.closed.text'))];
   const send = (path, body) => async v => { await FA.api('POST', path, body(v)); await done(); f.v = {}; };
   if (s.mode === 'up') return [tabs, makeForm(f, [field(f, 'name', t('acc.name'), {autocomplete: 'name', hint: t('acc.name.hint')}), email(), field(f, 'password', t('acc.password'), {type: 'password', autocomplete: 'new-password', hint: t('acc.rule')})], {
     button: t(invite ? 'acc.signup.join' : 'acc.signup'), check: v => only({name: wrong.name(v.name), email: wrong.email(v.email), password: wrong.fresh(v.password)}),
-    submit: send('/api/signup', v => ({name: v.name.trim(), email: v.email.trim(), password: v.password, ...(invite ? {invite} : {})}))})];
+    submit: send('/api/signup', v => ({name: v.name.trim(), email: v.email.trim(), password: v.password, ...(invite || setup ? {invite: invite || setup} : {})}))})];
   return [tabs, makeForm(f, [email(), field(f, 'password', t('acc.password'), {type: 'password', autocomplete: 'current-password'})], {
     button: t(invite ? 'acc.signin.join' : 'acc.signin'), check: v => only({email: wrong.email(v.email), password: wrong.now(v.password)}),
     submit: send('/api/login', v => ({email: v.email.trim(), password: v.password}))}),
@@ -220,7 +222,13 @@ const welcome = page('welcome', () => { const mode = wantForgot ? 'forgot' : 'in
   return {title: t('acc.title'), text: [el('p', {}, t('acc.about')), el('p', {}, t('acc.about.server'))], paper: authPanel(welcome, {done: async () => { await reload(); await FA.home(); }})};
 });
 
-/* Each family is a small blue print with a linden twig, turned a little differently. */
+/* The link for the very first account, which runs the site. */
+const start = page('start', () => ({mode: 'up', f: newForm()}), (s, token) => {
+  if (me() && !s.f.busy) return away('families');
+  return {title: t('acc.start.title'), text: [el('p', {}, t('acc.start.text'))], paper: authPanel(start, {setup: token, done: async () => { await reload(); await FA.home(); }})};
+});
+
+/* Each family is a small print with a linden twig, turned a little differently. */
 const print = f => { let h = 7; for (const c of f.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return el('span.acc-print', {'aria-hidden': 'true', style: `--turn:${h % 80 - 40}deg;--flip:${h & 128 ? -1 : 1}`}, FA.sprig?.() || null); };
 const home = page('families', () => ({f: newForm()}), s => {

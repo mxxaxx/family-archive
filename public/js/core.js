@@ -373,7 +373,7 @@ FA.go = (name, arg) => { const h = '#' + name + (arg ? '-' + arg : ''); if (loca
 const pages = {}; FA.page = (name, draw) => { pages[name] = draw; };
 const OPEN = ['welcome', 'invite', 'reset']; /* work without signing in */
 function readRoute() { const h = location.hash.slice(1), [, name, arg = ''] = h.match(/^([a-z]+)(?:-(.*))?$/s) || [], page = (page, arg = '') => ({view: 'page', page, arg, person: null});
-  if (name === 'invite' || name === 'reset') return page(name, arg);
+  if (name === 'invite' || name === 'reset' || name === 'start') return page(name, arg);
   if (!FA.me.user) return page('welcome');
   if (Object.hasOwn(pages, name) && !OPEN.includes(name)) return page(name, arg);
   if (!FA.family) return page('families');
@@ -442,6 +442,6 @@ FA.boot = async () => {
   try { await FA.loadMe(); }
   catch (e) { console.warn(e); const root = document.getElementById('view-page'); root.hidden = false;
     root.replaceChildren(FA.el('div.no-start', {}, FA.el('p', {}, FA.t('err.load')), FA.el('button.btn.main', {type: 'button', onclick: () => { root.replaceChildren(); FA.boot(); }}, FA.t('retry')))); return; }
-  ready = true; if (FA.me.user && !/^#(invite|reset)-/.test(location.hash) && !Object.hasOwn(pages, location.hash.slice(1))) FA.home(); else applyRoute();
+  ready = true; if (FA.me.user && !/^#(invite|reset|start)-/.test(location.hash) && !Object.hasOwn(pages, location.hash.slice(1))) FA.home(); else applyRoute();
 };
 })();

@@ -74,14 +74,17 @@ export function auth({config, db, limit, families}) {
   const routes = {
     'GET /me': {open: true, async run(ctx) {
       return {user: ctx.user, families: ctx.user ? await families.list(db, ctx.user.id) : [],
-        config: {signups: ctx.user || !await noUsers(db) ? config.signups : 'open', maxFile: config.maxFile, quota: config.quota}};
+        config: {signups: ctx.user || !await noUsers(db) || (await db.get('SELECT setup FROM app.meta')).setup ? config.signups : 'open', maxFile: config.maxFile, quota: config.quota}};
     }},
     'POST /signup': {open: true, async run(ctx) {
       const {body} = ctx, name = line(body.name, 'name'), email = cleanEmail(body.email);
       checkPassword(body.password, email);
       await limit.take('signup', ctx.ip);
       const check = async q => {
-        const first = await noUsers(q), invited = typeof body.invite === 'string' && await q.get('SELECT 1 FROM app.invites WHERE hash = $1 AND expires > now()', sha(body.invite));
+        const first = await noUsers(q), {setup} = await q.get('SELECT setup FROM app.meta');
+        /* With a set-up link, nobody else can become the owner by being quicker */
+        if (first && setup && (typeof body.invite !== 'string' || sha(body.invite) !== setup)) throw new HttpError(403, 'signups_closed');
+        const invited = typeof body.invite === 'string' && await q.get('SELECT 1 FROM app.invites WHERE hash = $1 AND expires > now()', sha(body.invite));
         if (config.signups !== 'open' && !invited && !first) throw new HttpError(403, 'signups_closed');
         if (await q.get('SELECT 1 FROM app.users WHERE email = $1', email)) throw new HttpError(409, 'email_taken');
         return first;

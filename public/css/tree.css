@@ -1,39 +1,39 @@
-/* The tree: small white prints on the blue ground */
+/* The tree: small cards on the quiet ground */
 .tree-canvas{position:absolute;inset:0;overflow:hidden;overflow:clip;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .tree-dragging,.tree-dragging *{cursor:grabbing!important}
 .tree-world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
 .tree-lines{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .tree-lines path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-.tree-lines .tree-under{stroke:var(--blue);stroke-width:9}
-.tree-lines .tree-line{stroke:var(--on-blue-soft);stroke-width:1.75}
-.tree-lines .tree-leaves{fill:var(--on-blue-soft);stroke:var(--blue);stroke-width:1.5}
-.tree-card{position:absolute;display:flex;flex-direction:column;align-items:center;padding:8px 8px 5px;border:0;border-radius:2px;background:var(--on-blue);color:var(--blue-deep);text-align:center;touch-action:none;-webkit-tap-highlight-color:transparent}
+.tree-lines .tree-under{stroke:var(--ground);stroke-width:9}
+.tree-lines .tree-line{stroke:var(--twig);stroke-width:1.75}
+.tree-lines .tree-leaves{fill:var(--leaf);stroke:var(--ground);stroke-width:1.5}
+.tree-card{position:absolute;display:flex;flex-direction:column;align-items:center;padding:8px 8px 5px;border:0;border-radius:10px;background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--line),var(--lift);text-align:center;touch-action:none;-webkit-tap-highlight-color:transparent}
 .tree-card .portrait{width:132px;height:132px;font-size:120px}
 /* Fill the print: crop a little, keeping the face */
 .tree-card .portrait img{object-position:50% 30%;transform:scale(1.1)}
-.tree-name{flex:1;display:flex;flex-direction:column;justify-content:safe center;overflow:hidden;width:100%;margin-top:2px;font:700 19px/1.12 var(--title);text-wrap:balance;overflow-wrap:anywhere}
+.tree-name{flex:1;display:flex;flex-direction:column;justify-content:safe center;overflow:hidden;width:100%;margin-top:2px;font:700 20px/1.1 var(--title);text-wrap:balance;overflow-wrap:anywhere}
 .tree-long{font-size:17px;line-height:1}
 .tree-longest{font-size:14px;line-height:1}
-.tree-years{flex:none;font-size:17px;line-height:24px;min-height:24px;white-space:nowrap;color:var(--blue)}
-.tree-card:hover{background:#fff}
-.tree-selected{box-shadow:0 0 0 3px var(--accent)}
-.tree-card:focus-visible{outline:4px solid var(--on-blue);outline-offset:8px}
-.tree-plus{display:none;position:absolute;right:-13px;top:-13px;width:40px;height:40px;place-items:center;border-radius:50%;background:var(--blue-deep);color:var(--on-blue);border:3px solid var(--on-blue)}
+.tree-years{flex:none;font-size:17px;line-height:24px;min-height:24px;white-space:nowrap;color:var(--ink-soft)}
+.tree-card:hover{box-shadow:0 0 0 1px var(--twig),var(--lift)}
+.tree-card.tree-selected{box-shadow:0 0 0 2.5px var(--accent),var(--lift)}
+.tree-card:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+.tree-plus{display:none;position:absolute;right:-13px;top:-13px;width:40px;height:40px;place-items:center;border-radius:50%;background:var(--accent);color:var(--on-accent);border:3px solid var(--bg)}
 .tree-editing .tree-plus{display:grid}
 /* Controls */
 .tree-tools{position:absolute;left:16px;right:16px;top:14px;display:flex;gap:8px;pointer-events:none}
 .tree-tools .btn{pointer-events:auto;touch-action:manipulation;white-space:nowrap}
-.tree-tools .btn:not(.main),.tree-zoom .icon-btn{background:var(--blue-deep);border:1px solid var(--line-blue);color:var(--on-blue)}
-.tree-tools .btn:not(.main):hover,.tree-zoom .icon-btn:hover{background:var(--blue-mid)}
+.tree-tools .btn:not(.main),.tree-zoom .icon-btn{background:var(--bg);border:1px solid var(--line);color:var(--ink)}
+.tree-tools .btn:not(.main):hover,.tree-zoom .icon-btn:hover{background:var(--panel)}
 .tree-find-button{margin-left:auto}
 .tree-editing .tree-tools .tree-edit.btn{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:500}
 .tree-editing .tree-edit .icon{display:none}
-.tree-hint{position:absolute;left:16px;bottom:16px;display:flex;align-items:center;min-height:44px;max-width:calc(100% - 92px);padding:4px 12px;border-radius:6px;background:var(--blue-deep);font-size:16px;line-height:1.2;pointer-events:none}
+.tree-hint{position:absolute;left:16px;bottom:16px;display:flex;align-items:center;min-height:44px;max-width:calc(100% - 92px);padding:4px 12px;border-radius:8px;background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--line);font-size:16px;line-height:1.2;pointer-events:none}
 .tree-zoom{position:absolute;right:16px;bottom:16px;display:grid;gap:8px}
 .tree-zoom .icon-btn{touch-action:manipulation}
 .tree-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
 .tree-empty h2{font-size:32px}
-.tree-empty p{max-width:34ch;font-size:19px;color:var(--on-blue-soft)}
+.tree-empty p{max-width:34ch;font-size:19px;color:var(--ground-soft)}
 .tree-empty .btn{margin-top:8px}
 /* Search */
 .tree-find{height:min(620px,88dvh)}

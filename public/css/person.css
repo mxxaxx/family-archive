@@ -41,7 +41,7 @@
 .person-face input:focus-visible+.portrait{outline:3px dashed var(--ink);outline-offset:3px}
 .person-mode{display:grid;gap:2px;margin-bottom:14px}
 .person-mode label,.person-check{display:flex;align-items:center;gap:12px;min-height:44px}
-.person-check{margin-bottom:14px;padding:8px 14px;border-radius:6px;background:var(--panel)}
+.person-check{margin-bottom:14px;padding:8px 14px;border-radius:8px;background:var(--panel)}
 .person-list{margin-top:8px}
 .person-rows{max-height:320px;overflow-y:auto;overscroll-behavior:contain;margin-top:6px}
 .person-row{display:flex;align-items:center;gap:12px;min-height:56px;padding:5px 4px}
